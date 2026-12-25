@@ -1,5 +1,18 @@
 import { expect, test } from "vitest";
-import { formatRate, parseRate } from "./money";
+import { formatCents, formatRate, parseCents, parseRate } from "./money";
+
+test.each([
+  ["4.35", 435],
+  ["$4.5", 450],
+  ["0.07", 7],
+  ["1000000", 100_000_000],
+])("%s is %i cents", (text, cents) => {
+  expect(parseCents(text)).toBe(cents);
+});
+
+test.each(["", "4,35", "-1", "1.005", "a", "1 "])("'%s' is no amount", (text) => {
+  expect(() => parseCents(text)).toThrow();
+});
 
 test.each([
   ["8.875%", 88_750],
@@ -12,4 +25,5 @@ test.each([
 
 test("what is shown can be typed in again", () => {
   for (const rate of [1, 40_000, 88_750, 333_333]) expect(parseRate(formatRate(rate))).toBe(rate);
+  for (const cents of [0, 5, 435, 99_999]) expect(parseCents(formatCents(cents).replace(",", ""))).toBe(cents);
 });

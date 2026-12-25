@@ -60,6 +60,15 @@ a {
   text-underline-offset: 0.2em;
 }
 
+code {
+  font:
+    0.9em ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+
 :focus-visible {
   outline: 2px solid var(--data);
   outline-offset: 2px;
@@ -292,6 +301,23 @@ dialog form {
   min-width: 0;
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.filters label {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.filters span {
+  color: var(--quiet);
+  font-size: 0.87rem;
+}
+
 fieldset {
   margin: 0 0 1.25rem;
   padding: 0.75rem 1rem 1rem;
@@ -387,6 +413,12 @@ thead th {
   color: var(--quiet);
   font-size: 0.87rem;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
 }
 
