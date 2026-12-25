@@ -44,6 +44,7 @@ class AccessRulesTest : ApiTest() {
             val till = shop.till().loadPrices()
             val sale = till.sale(product to 1)
             till.send(sale, till.entry("UNKNOWN", emptyMap()))
+            val member = till.api.post("/members", mapOf("phone" to "+12125550123", "name" to "Mia"))
             shop.manager()
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
@@ -53,6 +54,7 @@ class AccessRulesTest : ApiTest() {
                 "productId" to product,
                 "promotionId" to promotion,
                 "saleId" to sale["saleId"].toString(),
+                "memberId" to member["memberId"].asString(),
                 "discrepancyId" to shop.discrepancies().single()["discrepancyId"].asString(),
                 "receiptToken" to sale["receiptToken"].toString(),
             )
@@ -78,6 +80,8 @@ class AccessRulesTest : ApiTest() {
             mapOf("productId" to ids["productId"], "name" to "A", "kind" to "PERCENT_OFF", "rateMillionths" to 1)
 
         "POST /discrepancies/{discrepancyId}/closing" -> mapOf("note" to "Looked at it")
+
+        "POST /members/lookup" -> mapOf("phone" to "+12125550123")
 
         "GET /users", "GET /stores", "GET /registers" -> null
 

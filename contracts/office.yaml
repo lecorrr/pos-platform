@@ -18,6 +18,7 @@ tags:
   - name: Catalog
   - name: Sales
   - name: Shifts
+  - name: Customers
   - name: Discrepancies
   - name: Quarantine
 paths:
@@ -376,6 +377,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ShiftPage" }
+  /members/lookup:
+    post:
+      tags: [Customers]
+      operationId: findCustomer
+      summary: Find a member of the loyalty programme who asks what is kept about them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "common.yaml#/components/schemas/MemberLookup" }
+      responses:
+        "200":
+          description: The member
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Member" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /members/{memberId}:
+    delete:
+      tags: [Customers]
+      operationId: forgetMember
+      summary: Remove a customer's name and phone number. The sales stay, without a person
+      parameters:
+        - { name: memberId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Forgotten }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
   /discrepancies:
     get:
       tags: [Discrepancies]

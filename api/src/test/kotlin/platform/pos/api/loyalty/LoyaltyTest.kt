@@ -64,4 +64,17 @@ class LoyaltyTest : ApiTest() {
 
         assertThat(till.points()).describedAs("in small pieces too, nothing is left").isZero()
     }
+
+    @Test
+    fun `whoever wants to be forgotten is`() {
+        with(joined()) {
+            val found = shop.owner.post("/members/lookup", mapOf("phone" to phone))["memberId"].asString()
+            assertThat(shop.manager().delete("/members/$found").status).isEqualTo(403)
+            assertThat(shop.owner.delete("/members/$found").status).isEqualTo(204)
+
+            assertThat(till.api.post("/members/lookup", mapOf("phone" to phone)).status).isEqualTo(404)
+            assertThat(till.api.post("/members", mapOf("phone" to phone, "name" to "Mia")).status)
+                .describedAs("may start again, from zero").isEqualTo(201)
+        }
+    }
 }
