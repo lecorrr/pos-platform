@@ -4,6 +4,25 @@ One idea carries the rest: **the till's journal is the truth about what happened
 time the server hears of a sale, the customer has left with the goods. So the server never refuses one.
 It records it, and if something about it is wrong, a person gets to see that.
 
+Five things must never happen, whatever breaks:
+
+1. A sale that a customer has a receipt for is lost, or counted twice.
+2. A shop cannot sell because the network, the server or the card terminal is away.
+3. A card is charged for a sale that is in no journal, and nobody hears of it.
+4. One merchant sees or changes anything of another.
+5. Something that does not add up is corrected or dropped without a person seeing it.
+
+What it is built for:
+
+| | |
+|---|---|
+| How much | The rush hour of almost 5,000 tills is 81 sales a second. One instance and the database, with two processors each, take that with less than half of them ([measured](docs/performance.md)) |
+| How big | A chain with 1,000 sales a day fills 1.2 GB a year. A till sends up to 200 entries or 2 MB at a time, any request has at most 4 MB, a settlement file 10 MB |
+| How fast | A sale reaches the books 23 ms after the till has sent it (median). The customer does not wait for that |
+| How reliable | 999 of 1,000 requests of the tills succeed, over 30 days. The one that fails is a sale that shows up later |
+| How long without the server | A shop sells until the disk of its till is full. Only what concerns points, and returning what another till sold, have to wait |
+| After the loss of the database | It is restored to any minute of the last 14 days. The tills keep 90 days of their journals, and hand over again what is missing |
+
 ## Modules
 
 | Module | Owns | May use |
@@ -127,7 +146,7 @@ Production only gets releases that have passed on staging, and a person says yes
 
 | Failure | What happens |
 |---|---|
-| The shop has no network | It sells as before. Spending points and refunding the sale of another till need the server. Everything is handed over later |
+| The shop has no network | It sells as before. Finding a member, spending points and refunding the sale of another till need the server. Everything is handed over later |
 | The till loses power | Every sale with a receipt is there. A half-written last line is cut off. Anything else that is damaged stops the till, because guessing would lose sales |
 | The card terminal does not answer | The payment is cancelled, now or when it answers again. Cash still works |
 | An instance dies | The other one goes on. A few requests fail and are tried again |
@@ -136,9 +155,21 @@ Production only gets releases that have passed on staging, and a person says yes
 | Everybody wants a long report at once | Three at a time on each instance, the others wait for up to ten seconds. The tills notice nothing |
 | A release fails | The rollout goes back by itself when requests fail. Otherwise the job "Deploy a release" with the release of before |
 | The database is lost | It is restored to a point in time. The tills notice that the server knows less than they do, and hand over the rest again |
-| A till breaks | A new one takes over its number and goes on from what the server has. What only the broken disk had is lost, unless somebody can read it |
+| A till breaks | A new one takes over its number and goes on from what the server has. What only the broken disk had is lost, unless somebody can read it. Points that it had set aside for a sale stay set aside |
 
 `docs/drills.md` shows six of these happening while the tills sell.
+
+Every call that leaves a program gives up at some point, and only one side tries again:
+
+| Call | Gives up after | What then |
+|---|---|---|
+| Till to API | 5 seconds without a connection, 30 without an answer | The till tries again, each time a little later and at most a minute apart, and never in step with other tills. An entry that arrives twice counts once |
+| Till to card terminal | whatever its driver sets | The payment is cancelled. Until the terminal has said yes to that, the till asks for it again before it does anything else |
+| API to PostgreSQL | 3 seconds without a connection, 25 for a statement | The caller hears "try again", and nothing has happened. Only if the connection breaks at the very end of a change, it may be there all the same. The API does not try again itself |
+| API to SQS | what the client of AWS sets | The message is in the outbox still. After 30 seconds the next instance sends it |
+| Queue to API, for a settlement file | 5 minutes | It is read again, five times at most. Then it is in the dead-letter queue, and an alarm rings |
+| Queue to function, for receipts | 30 seconds for ten messages | What has no page yet comes again, five times at most. If the time runs out, that is all ten, and a second page is the same as the first. Then as above |
+| Page to API | what the browser sets | What is only read is asked for twice more. A change is never sent again by itself |
 
 ## Threat model
 
@@ -160,7 +191,7 @@ settlement files, and managers upload them; customers open receipts; Jenkins dep
 | A product name with a script in it, on a receipt | Escaped, and the receipts have a host of their own with a policy that allows no scripts |
 | Guessing the address of a receipt | 130 random bits. They are in no log of ours: requests are logged by route, not by address |
 | Phone numbers in logs | They are only ever in the body of a request. The log has ids |
-| Somebody floods the API | The firewall at CloudFront limits each address. The load balancer has no address on the internet. Whoever begins a request and does not go on is given up after ten seconds. Strangers leave nothing in the database |
+| Somebody floods the API | The firewall at CloudFront limits each address. The load balancer has no address on the internet. Whoever begins a request and does not go on is given up after ten seconds, and CloudFront closes connections that are slow on purpose. Strangers leave no more in the database than a count of their wrong passwords, for a day |
 | Somebody breaks into the API | The image has no shell and no tools, a file system that cannot be written to, and no rights beyond an ordinary user. The role of the instance opens one secret, two queues, one bucket and the image. A request that somebody makes the API send does not get its credentials (IMDSv2) |
 | Somebody changes the pipeline | It can only make roles that stay within a limit it cannot touch, and it cannot change its own. Jenkins has no stored keys, and only its machine may take on the pipeline's role |
 | A poisoned package, or one with a known hole | Versions are locked, npm releases wait seven days and run no install scripts, downloaded tools have to match a checksum. The pipeline looks up every library and the image in Trivy's database and stops at a serious hole that has a fix |
@@ -171,35 +202,24 @@ pipeline, so whoever may push to `main` may change staging, but not production w
 
 ## Decisions
 
-- **The till prices, the server checks.** The other way round, a shop without a network could not sell.
-- **PostgreSQL's row-level security, forced for the owner too.** A query that forgets the merchant finds
-  nothing, instead of everybody's data.
-- **No Kafka.** The journal is already a log, and it is in the till. One queue per purpose does the rest.
-- **JdbcClient and SQL, no JPA.** The interesting parts are single statements that lock or compare, and
-  the rows are never changed as objects.
-- **An ordinary thread for each request.** On Java 21 virtual ones have stopped the API for good
-  ([what happened](docs/performance.md#virtual-threads-made-it-hang)), and they were no faster: the limit is
-  the database.
-- **Taxes are rounded once per category and sale**, and once per jurisdiction and period in the report.
-  The report uses the rates of each sale's version, not the sum of rounded amounts.
-- **Points that were spent on a sale do not come back with a refund.** The customer gets the money they
-  paid. Points that the sale earned are taken back in proportion.
-- **EC2 with an Auto Scaling group, not ECS or Kubernetes.** One container per instance and one small
-  team. There is nothing to schedule, and a cluster would have to be paid for and kept up to date.
-- **No public load balancer.** CloudFront reaches it inside the network through a VPC origin. There is
-  one way in, and the firewall is on it.
-- **One NAT gateway in production**, although there are two zones. If its zone fails, nothing new starts
-  and receipts wait. Tills keep selling. The second one would cost 37 dollars a month.
-- **CloudWatch for what AWS sees, Prometheus for what only the application knows.** Both report to the
-  same topic. The managed Prometheus and Grafana cost more than the small instance that runs them here.
-- **Jenkins as code, with nothing clicked together.** Its settings, jobs and plugins are files in
-  `ci/jenkins`. A new machine is the same machine.
-- **An image with nothing in it but Java, the C library and the API.** In December 2026 the usual base
-  image had 19 serious known holes in programs that the API never starts. Without those programs there are
-  none, and the image is a fifth smaller. The price: no shell to look around with. Logs, metrics and
-  thread dumps (`docs/runbook.md`) have to do.
-- **MiniStack as the emulator.** It checks signatures and policies, and it runs functions and databases as
-  real containers. Two containers stand in for the instances, which it has only on paper.
+| Decision | Why | What it costs |
+|---|---|---|
+| The till prices, the server checks | The other way round, a shop without a network could not sell | One package has to run in both, and the server keeps every version of the prices |
+| One journal for each till, and nobody else writes to it | Its entries have an order without a clock that everybody would have to agree on, and there is never anything to merge | What concerns two tills, such as a refund, can arrive in the wrong order, and has to wait for its other half |
+| Row-level security in PostgreSQL, forced for the owner too | A query that forgets the merchant finds nothing, instead of everybody's data | Each request needs a transaction that says whose it is |
+| Whatever looks for its other half has the merchant for itself | Two halves that arrive in the same moment would not see each other | Refunds of one merchant go one after the other. At full speed, that is the limit |
+| No Kafka | The journal is already a log, and it is in the till. One queue per purpose does the rest | Whoever wants to read all of it again reads the database |
+| JdbcClient and SQL, no JPA | The interesting parts are single statements that lock or compare, and the rows are never changed as objects | A column that is missing shows in a test and not in the compiler |
+| An ordinary thread for each request | On Java 21 virtual ones have stopped the API for good ([what happened](docs/performance.md#virtual-threads-made-it-hang)), and they were no faster: the limit is the database | 200 requests at a time on an instance. That is why none may pause for longer than ten seconds while it arrives |
+| Taxes are rounded once per category and sale, and once per jurisdiction and period in the report, with the rates of each sale's version | A tax return is worked out from the taxable total, not from thousands of rounded amounts | The report can be some cents away from the sum of the receipts |
+| Points that were spent on a sale do not come back with a refund | The customer gets the money they paid. Points that the sale earned are taken back in proportion | Whoever paid a part with points loses that part |
+| EC2 with an Auto Scaling group, not ECS or Kubernetes | One container per instance and one small team. There is nothing to schedule, and a cluster would have to be paid for and kept up to date | A release replaces machines, which takes minutes and not seconds |
+| No public load balancer | CloudFront reaches it inside the network through a VPC origin. There is one way in, and the firewall is on it | Nobody can ask an instance directly, not even to find a mistake |
+| One NAT gateway in production, although there are two zones | The second one would cost 37 dollars a month | If its zone fails, nothing new starts and receipts wait. Tills keep selling |
+| CloudWatch for what AWS sees, Prometheus for what only the application knows. Both report to the same topic | The managed Prometheus and Grafana cost more than the small instance that runs them here | One more machine that needs updates |
+| Jenkins as code, with nothing clicked together | Its settings, jobs and plugins are files in `ci/jenkins`. A new machine is the same machine | The smallest change of a setting is a commit and a restart |
+| An image with nothing in it but Java, the C library and the API | In December 2026 the usual base image had 19 serious known holes in programs that the API never starts. Without those programs there are none, and the image is a fifth smaller | No shell to look around with. Logs, metrics and thread dumps ([runbook](docs/runbook.md)) have to do |
+| MiniStack as the emulator | It checks signatures and policies, and it runs functions and databases as real containers | It has instances only on paper, so two containers stand in for them |
 
 ## Adding to it
 
