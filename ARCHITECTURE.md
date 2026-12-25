@@ -178,6 +178,8 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   one way in, and the firewall is on it.
 - **One NAT gateway in production**, although there are two zones. If its zone fails, nothing new starts
   and receipts wait. Tills keep selling. The second one would cost 37 dollars a month.
+- **Jenkins as code, with nothing clicked together.** Its settings, jobs and plugins are files in
+  `ci/jenkins`. A new machine is the same machine.
 - **An image with nothing in it but Java, the C library and the API.** In December 2026 the usual base
   image had 19 serious known holes in programs that the API never starts. Without those programs there are
   none, and the image is a fifth smaller. The price: no shell to look around with. Logs, metrics and

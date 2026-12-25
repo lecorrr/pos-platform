@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stops the local stack and forgets its data, see "make down". What only takes up disk stays, so the next start is fast.
+# Stops the local stack and Jenkins, and forgets their data, see "make down". What only takes up disk stays, so the next
+# start is fast.
 #
 #   local/down.sh --dry-run    only says what it would do
 set -euo pipefail
@@ -14,6 +15,12 @@ run docker compose stop aws
 mapfile -t containers < <(docker ps --all --quiet --filter network=pos --filter label=ministack)
 [ ${#containers[@]} -eq 0 ] || run docker rm --force --volumes "${containers[@]}"
 run docker compose --profile '*' down --remove-orphans
+# By its label, because its file asks for settings that only local/jenkins.sh knows.
+mapfile -t containers < <(docker ps --all --quiet --filter label=com.docker.compose.project=pos-jenkins)
+if [ ${#containers[@]} -gt 0 ]; then
+  run docker rm --force --volumes "${containers[@]}"
+  run docker network rm pos-jenkins_default
+fi
 
 # Those of Compose, except the one with what the tools have downloaded: Terraform's provider for AWS alone is 700 MB.
 # And the one of the database, which the emulator has made.

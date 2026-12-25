@@ -176,7 +176,7 @@ They have been waiting for a quarter of an hour.
 
 ## Going back to the release of before
 
-Deploy the release of before:
+Start the job "Deploy a release" in Jenkins with the release of before, or do the same by hand:
 
 ```bash
 ci/plan.sh $POS <release>

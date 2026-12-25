@@ -1,0 +1,59 @@
+# The settings of Jenkins and its two jobs. What somebody changes in the browser is gone at the next start, so change
+# it here. The variables come from compose.yaml.
+
+jenkins:
+  systemMessage: "POS platform. The settings are in ci/jenkins/jenkins.yaml of the repository."
+  # The builds run on this machine, which is there for nothing else. One checks a branch while another one deploys.
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+  # Whoever gets in can deploy. With more people than one, give each an account and only some the right to approve:
+  # that takes the plugin matrix-auth and a "submitter" in deploy.Jenkinsfile.
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: ${JENKINS_ADDRESS}
+
+jobs:
+  # Every branch, see Jenkinsfile.
+  - script: |
+      multibranchPipelineJob('pos-platform') {
+        displayName('Check every branch, release main')
+        branchSources {
+          git {
+            id('pos-platform')
+            remote('${POS_REPOSITORY}')
+          }
+        }
+        // GitHub cannot reach this Jenkins, which has no door to the internet. So it looks itself, every minute.
+        triggers { periodicFolderTrigger { interval('1m') } }
+        orphanedItemStrategy { discardOldItems { numToKeep(5) } }
+      }
+
+  # By hand, for production and to go back, see ci/jenkins/deploy.Jenkinsfile.
+  - script: |
+      pipelineJob('deploy') {
+        displayName('Deploy a release')
+        parameters {
+          choiceParam('ENVIRONMENT', '${POS_DEPLOY_TO}'.split(',').toList(), 'Where to')
+          stringParam('RELEASE', '', 'As the build is called that has made it, such as 1.4.0-3f2a9c1')
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${POS_REPOSITORY}') }
+                branch('main')
+              }
+            }
+            scriptPath('ci/jenkins/deploy.Jenkinsfile')
+          }
+        }
+      }

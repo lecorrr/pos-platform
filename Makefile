@@ -2,7 +2,7 @@
 # Node 22.22 or newer. Nothing in here talks to the real AWS: that is what Jenkins and ci/ are for.
 
 .DEFAULT_GOAL := help
-.PHONY: help up demo deploy e2e check check-code check-page check-configuration format down purge
+.PHONY: help up demo deploy e2e jenkins check check-code check-page check-configuration format down purge
 
 # Every build is a release of its own, because one that is out never changes.
 RELEASE ?= local-$(shell date +%m%d-%H%M%S)
@@ -26,6 +26,9 @@ deploy: ## Build what is here now and roll it out to the running platform
 
 e2e: ## Let a new merchant sell on the running platform, and click through the back office in a real browser
 	ci/e2e.sh local
+
+jenkins: ## Start a Jenkins that builds your commits and deploys them to the running platform
+	local/jenkins.sh
 
 check: check-code check-page check-configuration ## Everything the pipeline checks, faster with "make -j3 check"
 

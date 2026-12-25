@@ -1,0 +1,6 @@
+# Jenkins on a laptop: it builds your commits, not those on GitHub.
+
+services:
+  jenkins:
+    volumes:
+      - ../..:/repository:ro

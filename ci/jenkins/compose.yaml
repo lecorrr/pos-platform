@@ -1,0 +1,45 @@
+# Jenkins on a machine of its own. On a laptop compose.local.yaml comes on top, see local/jenkins.sh.
+
+name: pos-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: pos-jenkins:local
+    ports: ["127.0.0.1:8081:8080"]
+    # Whom the home belongs to, and the group that may talk to Docker.
+    user: ${JENKINS_USER:?}
+    group_add: ["${DOCKER_GROUP:?}"]
+    environment:
+      # Everything is in here: what Jenkins knows, the checkouts, and what Gradle and npm have downloaded.
+      JENKINS_HOME: ${JENKINS_HOME:?}
+      HOME: ${JENKINS_HOME}
+      # Java looks up its user in the image instead, and may not even find one.
+      GRADLE_USER_HOME: ${JENKINS_HOME}/.gradle
+      JENKINS_ADDRESS: http://localhost:8081/
+      POS_REPOSITORY: ${POS_REPOSITORY:?}
+      # Where the pipeline deploys by itself, where it only puts what is ready, and the choices for a person.
+      POS_STAGING: ${POS_STAGING:-staging}
+      POS_PRODUCTION: ${POS_PRODUCTION:-prod}
+      POS_DEPLOY_TO: ${POS_DEPLOY_TO:-prod,staging}
+      POS_PLATFORM: ${POS_PLATFORM:-linux/arm64}
+      # The databases of the tests are containers beside this one, so their ports are on the machine and not in here.
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    secrets: [JENKINS_ADMIN_PASSWORD]
+    volumes:
+      # The same path as on the machine. The pipeline mounts its checkout into other containers, and Docker looks for
+      # that path on the machine, not in here.
+      - ${JENKINS_HOME}:${JENKINS_HOME}
+      # Whoever has this is root on the machine. So Jenkins needs one of its own, or your own laptop.
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/login"]
+      # The first start sets everything up and takes its time.
+      start_period: 5m
+      start_interval: 2s
+      interval: 30s
+
+secrets:
+  JENKINS_ADMIN_PASSWORD:
+    file: ${JENKINS_ADMIN_PASSWORD_FILE:?}

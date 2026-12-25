@@ -1,6 +1,6 @@
-# The tools of the pipeline in one image, so nobody has to install them, and everybody has the same versions. Everything
-# is pinned: by the version of an image, or by the checksum that the release of the tool states, which is why there is a
-# stage for each kind of processor.
+# The tools of the pipeline in one image. Jenkins runs its stages in it and make does the same on a laptop, so nobody
+# has to install them, and both have the same versions. Everything is pinned: by the version of an image, or by the
+# checksum that the release of the tool states, which is why there is a stage for each kind of processor.
 
 FROM docker:29-cli AS downloads-amd64
 ADD --checksum=sha256:22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e \

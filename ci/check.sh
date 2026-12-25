@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the repository, or one part of it. GitHub and make come here, so they check the same.
+# Checks the repository, or one part of it. Jenkins, GitHub and make all come here, so they check the same.
 #
 #   ci/check.sh page
 set -euo pipefail

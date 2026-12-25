@@ -1,4 +1,5 @@
-# So that GitHub shows the outcome beside every commit.
+# The checks of the pipeline, so that GitHub shows them beside every commit. Everything after them is up to Jenkins, see
+# the Jenkinsfile.
 name: check
 
 on:
