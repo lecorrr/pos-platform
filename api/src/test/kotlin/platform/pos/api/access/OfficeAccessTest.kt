@@ -50,6 +50,29 @@ class OfficeAccessTest : ApiTest() {
     }
 
     @Test
+    fun `guessing is slowed down, and only for the one who guesses`() {
+        val shop = Shop(http)
+        val guesser = http.Browser("203.0.113.5").also { it.get("/session") }
+        val guess = mapOf("email" to shop.ownerEmail, "password" to "wrong wrong wrong")
+
+        repeat(10) { assertThat(guesser.post("/session", guess).status).isEqualTo(401) }
+
+        assertThat(guesser.post("/session", guess).code).isEqualTo("too-many-attempts")
+        // Even the right password does not help from there. The owner at home is not affected.
+        assertThat(
+            guesser.post("/session", mapOf("email" to shop.ownerEmail, "password" to PASSWORD)).status,
+        ).isEqualTo(429)
+        val home = http.Browser("198.51.100.30").also { it.get("/session") }
+        assertThat(
+            home.post("/session", mapOf("email" to shop.ownerEmail, "password" to PASSWORD)).status,
+        ).isEqualTo(200)
+        // An invented address on the left of the header changes nothing.
+        val disguised = http.Browser("192.0.2.1, 203.0.113.5").also { it.get("/session") }
+        assertThat(disguised.post("/session", guess).status).isEqualTo(429)
+        TestClock.later(Duration.ofMinutes(15)) { assertThat(guesser.post("/session", guess).status).isEqualTo(401) }
+    }
+
+    @Test
     fun `a request without the token from the cookie is refused`() {
         val shop = Shop(http)
 

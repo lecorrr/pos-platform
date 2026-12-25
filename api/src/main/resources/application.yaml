@@ -76,3 +76,8 @@ logging:
   level:
     # It warns at every start about where the generator of the contracts puts @Valid. That works all the same.
     org.hibernate.validator.internal.metadata.aggregated.CascadingMetaDataBuilder: error
+
+pos:
+  # CloudFront and the load balancer.
+  client-network:
+    proxies: ${POS_PROXIES:2}

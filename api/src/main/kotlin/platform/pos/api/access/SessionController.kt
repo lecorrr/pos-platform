@@ -17,10 +17,11 @@ class SessionController(
     private val sessions: OfficeSessions,
     private val users: Users,
     private val principal: CurrentPrincipal,
+    private val network: ClientNetwork,
     private val request: HttpServletRequest,
 ) : SessionApi {
     override fun signIn(credentialsDto: CredentialsDto): CurrentUserDto {
-        val account = passwords.authenticate(credentialsDto.email, credentialsDto.password)
+        val account = passwords.authenticate(credentialsDto.email, credentialsDto.password, network.of(request))
         sessions.start(request, account.merchantId, account.userId)
         return users.current(account.merchantId, account.userId)
     }

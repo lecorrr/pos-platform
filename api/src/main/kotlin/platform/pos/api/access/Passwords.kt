@@ -18,6 +18,7 @@ class Passwords(
     private val db: JdbcClient,
     private val transactions: MerchantTransactions,
     private val encoder: PasswordEncoder,
+    private val rateLimiter: SignInRateLimiter,
 ) {
     data class Account(val merchantId: UUID, val userId: UUID, val passwordHash: String)
 
@@ -27,14 +28,16 @@ class Passwords(
     /** Each check takes 64 MiB. Without a limit, a burst of attempts would take the memory of the whole service. */
     private val checks = Semaphore(MAX_CONCURRENT_CHECKS)
 
-    fun authenticate(address: String, password: String): Account {
+    fun authenticate(address: String, password: String, network: String): Account {
         val email = address.trim().lowercase()
+        rateLimiter.refuseIfTooMany(email, network)
 
         val account =
             db.sql("SELECT merchant_id, user_id, password_hash FROM passwords WHERE email = :email", "email" to email)
                 .oneOrNull<Account>()
         val matches = withOneCheck { encoder.matches(password, account?.passwordHash ?: dummyHash) }
         if (account == null || !matches) {
+            rateLimiter.recordFailure(email, network)
             throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
         }
         return account

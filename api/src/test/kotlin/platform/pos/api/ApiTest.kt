@@ -62,6 +62,7 @@ abstract class ApiTest {
                 "POS_DB_URL" to TestDatabase.jdbcUrl,
                 "POS_DB_PASSWORD" to TestDatabase.APP_PASSWORD,
                 "POS_SECURE_COOKIES" to "false",
+                "POS_PROXIES" to "1",
                 "management.server.port" to "0",
             ).forEach { (name, value) -> registry.add(name) { value } }
         }
