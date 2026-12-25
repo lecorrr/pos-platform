@@ -94,6 +94,8 @@ logging:
   level:
     # It warns at every start about where the generator of the contracts puts @Valid. That works all the same.
     org.hibernate.validator.internal.metadata.aggregated.CascadingMetaDataBuilder: error
+    # It writes an error with a stack trace for every request that fails. The outbox tries again, and says so itself.
+    io.awspring.cloud.sqs.operations: "off"
 
 pos:
   # CloudFront and the load balancer.

@@ -5,7 +5,10 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DelegatingDataSource
 import org.springframework.jdbc.support.JdbcTransactionManager
@@ -138,6 +141,19 @@ class OutboxRelayTest(@param:Autowired private val sqs: SqsOperations) : ApiTest
         assertThat(received(queue).map { it.length to it.first() })
             .containsExactlyInAnyOrderElementsOf(bodies.map { it.length to it.first() })
         assertThat(waiting()).isEmpty()
+    }
+
+    /** An hour without the queue must not fill the log, and an error in it would get somebody out of bed. */
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `a queue that is away is a line in the log and no more`(output: CapturedOutput) {
+        val queue = "away-${UUID.randomUUID()}"
+        database.add("important")
+
+        relay(queue).sendAll()
+
+        assertThat(output.lines().filter { queue in it }).singleElement().asString()
+            .contains("\"level\":\"WARN\"").hasSizeLessThan(1_000)
     }
 
     @Test

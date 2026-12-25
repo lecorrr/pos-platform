@@ -6,6 +6,7 @@ import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.core.NestedExceptionUtils.getMostSpecificCause
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.messaging.support.GenericMessage
 import org.springframework.scheduling.annotation.Scheduled
@@ -117,8 +118,8 @@ class OutboxRelay(
             }
             result.successful()
         } catch (failure: RuntimeException) {
-            // It stays in the table and comes up again when the lease runs out. An alarm watches the age.
-            log.warn("Could not send outbox messages {} to {}", ids.values, queue, failure)
+            val reason = "${getMostSpecificCause(failure)}"
+            log.warn("Could not send outbox messages {} to {}: {}", ids.values, queue, reason)
             emptyList()
         }
         return arrived.map { ids.getValue(it.message().headers.id) }
