@@ -1,5 +1,6 @@
 package platform.pos.api.access
 
+import jakarta.servlet.DispatcherType
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -9,7 +10,6 @@ import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCus
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
-import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod.GET
 import org.springframework.http.HttpMethod.POST
@@ -30,9 +30,8 @@ import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.access.intercept.AuthorizationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.security.web.savedrequest.RequestCache
-import org.springframework.transaction.TransactionException
+import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
-import org.springframework.web.servlet.HandlerExceptionResolver
 import platform.pos.api.platform.UPTIME_ROUTE
 import platform.pos.api.platform.problemOf
 import tools.jackson.databind.json.JsonMapper
@@ -42,11 +41,7 @@ import tools.jackson.databind.json.JsonMapper
 class SecurityConfig(private val json: JsonMapper) {
     @Bean
     @Order(1)
-    fun tills(
-        http: HttpSecurity,
-        tokens: RegisterTokens,
-        handlerExceptionResolver: HandlerExceptionResolver,
-    ): SecurityFilterChain {
+    fun tills(http: HttpSecurity, tokens: RegisterTokens): SecurityFilterChain {
         http {
             securityMatcher("/api/register/**")
             // The till adds its token itself. A browser does not do that for a page of somebody else.
@@ -57,9 +52,7 @@ class SecurityConfig(private val json: JsonMapper) {
                 authorize("/api/register/v1/**", authenticated)
                 authorize(anyRequest, denyAll)
             }
-            addFilterBefore<AuthorizationFilter>(
-                PrincipalFilter(handlerExceptionResolver) { bearerToken(it)?.let(tokens::find) },
-            )
+            addFilterBefore<AuthorizationFilter>(PrincipalFilter { bearerToken(it)?.let(tokens::find) })
             exceptionHandling { answersAsProblems() }
         }
         return http.build()
@@ -67,11 +60,7 @@ class SecurityConfig(private val json: JsonMapper) {
 
     @Bean
     @Order(2)
-    fun office(
-        http: HttpSecurity,
-        sessions: OfficeSessions,
-        handlerExceptionResolver: HandlerExceptionResolver,
-    ): SecurityFilterChain {
+    fun office(http: HttpSecurity, sessions: OfficeSessions): SecurityFilterChain {
         // Hands the page a cookie it can read, and expects the value back in a header.
         http.csrf { it.spa() }
         http {
@@ -84,7 +73,7 @@ class SecurityConfig(private val json: JsonMapper) {
                 authorize("/api/office/v1/**", authenticated)
                 authorize(anyRequest, denyAll)
             }
-            addFilterBefore<AuthorizationFilter>(PrincipalFilter(handlerExceptionResolver, sessions::find))
+            addFilterBefore<AuthorizationFilter>(PrincipalFilter(sessions::find))
             exceptionHandling { answersAsProblems() }
         }
         return http.build()
@@ -106,6 +95,8 @@ class SecurityConfig(private val json: JsonMapper) {
     fun everythingElse(http: HttpSecurity): SecurityFilterChain {
         http {
             authorizeHttpRequests {
+                // The answer to what failed before it reached a route. Closed, it would turn into "not signed in".
+                authorize(DispatcherTypeRequestMatcher(DispatcherType.ERROR), permitAll)
                 authorize(GET, UPTIME_ROUTE, permitAll)
                 authorize(anyRequest, denyAll)
             }
@@ -149,21 +140,9 @@ class SecurityConfig(private val json: JsonMapper) {
 }
 
 /** Puts the caller into the security context, and their ids into every line that is logged for the request. */
-private class PrincipalFilter(
-    private val problems: HandlerExceptionResolver,
-    private val find: (HttpServletRequest) -> Principal?,
-) : OncePerRequestFilter() {
+private class PrincipalFilter(private val find: (HttpServletRequest) -> Principal?) : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-        val principal =
-            try {
-                find(request)
-            } catch (failure: DataAccessException) {
-                problems.resolveException(request, response, null, failure)
-                return
-            } catch (failure: TransactionException) {
-                problems.resolveException(request, response, null, failure)
-                return
-            }
+        val principal = find(request)
         if (principal != null) {
             val authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, emptyList())
             SecurityContextHolder.setContext(SecurityContextImpl(authentication))

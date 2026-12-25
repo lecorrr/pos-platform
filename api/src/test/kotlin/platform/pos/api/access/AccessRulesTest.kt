@@ -180,6 +180,15 @@ class AccessRulesTest : ApiTest() {
         }
     }
 
+    /** A till that hears it is not signed in asks for a new code, and a browser shows the form to sign in. */
+    @Test
+    fun `what fails before it reaches a route is not taken for a missing sign-in`() {
+        // Spring's firewall refuses the semicolon. Whatever breaks in a filter takes the same way out.
+        for (path in listOf("/api/register/v1/state;a=b", "/api/office/v1/session;a=b")) {
+            assertThat(http.send("GET", path).status).describedAs(path).isEqualTo(400)
+        }
+    }
+
     /** Sessions are rows in the database. If strangers got one, anybody could fill it up. */
     @Test
     fun `only who signs in has a session`(@Autowired database: JdbcClient) {

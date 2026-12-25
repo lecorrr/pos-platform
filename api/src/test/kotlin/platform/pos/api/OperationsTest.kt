@@ -127,7 +127,7 @@ class OperationsTest : ApiTest() {
             it.getOutputStream().write(half.toByteArray())
             val answer = it.getInputStream().bufferedReader()
             it.soTimeout = 15_000
-            assertThat(answer.readLine()).startsWith("HTTP/1.1 4")
+            assertThat(answer.readLine()).startsWith("HTTP/1.1 408")
             it.soTimeout = 3_000
             assertThatNoException().describedAs("waits a second time").isThrownBy { answer.readText() }
         }
