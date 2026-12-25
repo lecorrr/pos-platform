@@ -142,3 +142,39 @@ At its limit Serial gets a little more done, but an instance should not work the
 percent, and by far the shortest pauses. Java would take G1 here anyway, but on a machine with less than 1,800 MB it
 takes Serial without a word. That is why the image names it, and to try another one you have to take it out of
 `api/Dockerfile` first.
+
+### Virtual threads made it hang
+
+A request spends most of its time waiting for the database, so at first the API ran on virtual threads. Then a build in
+Jenkins stood still in the middle of the tests. The processors were idle, the log was silent, and no request got an
+answer any more.
+
+A heap dump showed why. Seven requests were waiting for the lock of Kotlin's reflection, which Spring and Jackson need
+when they meet a class for the first time. The lock was free, and the next in the queue was ready to go. But a virtual
+thread needs an ordinary one that carries it. There are as many of those as processors, and all four were taken by
+requests further back in the queue: until Java 24, a virtual thread that waits inside `synchronized` keeps its carrier,
+and Jackson waits like that. [JEP 491](https://openjdk.org/jeps/491) has put an end to it.
+
+It also takes one ordinary thread that wants the same lock at the same moment. In the tests that is JUnit, and in
+production it is the listener of the queue. A small program did only this, with the same libraries and two processors,
+and stood still after so many of its starts:
+
+| | |
+|---|---:|
+| Java 21, virtual threads | 8 of 24 |
+| Java 21, ordinary threads | none of 40 |
+| Java 25, virtual threads | none of 24 |
+
+[Netflix](https://www.infoq.com/news/2024/08/netflix-performance-case-study) has been through the same. So now every
+request has an ordinary thread, `OperationsTest` sees to that, and it is faster as well:
+
+| Sales a second | Virtual: median / 99 %, ms | Ordinary |
+|---|---:|---:|
+| about 80 | 48 / 200 | 23 / 103 |
+| about 140 | 130 / 328 | 63 / 190 |
+| as fast as they can | 169 a second | 207 a second |
+
+The numbers for ordinary threads are the mean of two runs, one before and one after the virtual ones. Nothing stood
+still in any of them. The likely reason for the difference is that a sale takes 36 short statements, and after each one
+a virtual thread has to be woken up by another thread and find a carrier again. Virtual threads are for thousands of
+requests that wait at the same time. Here 15 connections to the database are the limit.

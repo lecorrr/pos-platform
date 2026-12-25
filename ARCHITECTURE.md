@@ -171,6 +171,9 @@ pipeline, so whoever may push to `main` may change staging, but not production w
 - **No Kafka.** The journal is already a log, and it is in the till. One queue per purpose does the rest.
 - **JdbcClient and SQL, no JPA.** The interesting parts are single statements that lock or compare, and
   the rows are never changed as objects.
+- **An ordinary thread for each request.** On Java 21 virtual ones have stopped the API for good
+  ([what happened](docs/performance.md#virtual-threads-made-it-hang)), and they were no faster: the limit is
+  the database.
 - **Taxes are rounded once per category and sale**, and once per jurisdiction and period in the report.
   The report uses the rates of each sale's version, not the sum of rounded amounts.
 - **Points that were spent on a sale do not come back with a refund.** The customer gets the money they

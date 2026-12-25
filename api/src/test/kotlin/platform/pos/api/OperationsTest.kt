@@ -8,7 +8,9 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
+import org.springframework.boot.thread.Threading
 import org.springframework.boot.web.servlet.FilterRegistrationBean
+import org.springframework.core.env.Environment
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.userdetails.UserDetailsService
@@ -63,6 +65,16 @@ class OperationsTest : ApiTest() {
         assertThat(answer["status"].asString()).isEqualTo("UP")
         assertThat(answer["version"].asString()).isNotEmpty()
         assertThat(answer.headers["cache-control"]).containsExactly("no-store")
+    }
+
+    /**
+     * Before Java 24 a virtual thread that waits inside `synchronized` keeps the thread that carries it. Jackson waits like
+     * that for the lock of Kotlin's reflection, and once all carriers are taken, whoever is next in the queue cannot run.
+     * Nobody gets an answer any more. See docs/performance.md.
+     */
+    @Test
+    fun `requests do not run on virtual threads`(@Autowired environment: Environment) {
+        assertThat(Threading.VIRTUAL.isActive(environment)).isFalse()
     }
 
     @Test
