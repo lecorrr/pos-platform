@@ -1,14 +1,20 @@
 package platform.pos.simulator
 
+import kotlinx.coroutines.delay
 import platform.pos.simulator.contract.CashRoundingDto
 import platform.pos.simulator.contract.ProductInputDto
+import platform.pos.simulator.contract.PromotionKindDto
+import platform.pos.simulator.contract.PromotionRequestDto
 import platform.pos.simulator.contract.StoreRequestDto
 import platform.pos.simulator.contract.StoreTaxesDto
 import platform.pos.simulator.contract.TaxCategoryDto
 import platform.pos.simulator.contract.TaxRateDto
+import java.io.IOException
+import kotlin.random.Random
+import kotlin.time.Duration
 
-/** A small chain of stores with real tax rates. */
-class Chain(private val office: Office) {
+/** A small chain of stores with real tax rates, and an owner who cannot leave the prices alone. */
+class Chain(private val office: Office, private val random: Random) {
     private class Branch(
         val name: String,
         val address: String,
@@ -42,6 +48,49 @@ class Chain(private val office: Office) {
             TaxCategoryDto("groceries", emptyList()),
         ),
     )
+
+    /** Changes prices and promotions every now and then, until it is cancelled. */
+    suspend fun keepChangingPrices(pause: Duration) {
+        while (true) {
+            delay(pause)
+            try {
+                changePrices(pause)
+            } catch (_: OfficeFailed) {
+                // The server is having a bad moment. The owner tries again later, as people do.
+            } catch (_: IOException) {
+                // Or nobody can reach it.
+            }
+        }
+    }
+
+    private suspend fun changePrices(pause: Duration) {
+        val some = PRODUCTS.shuffled(random).take(3)
+        // Up or down by up to a tenth, from the price it had at first.
+        office.saveProducts(some.map { it.copy(priceCents = it.priceCents * random.nextLong(90, 111) / 100) })
+        val percentOff = PromotionRequestDto(
+            office.productId(some.first().sku),
+            "Today only",
+            PromotionKindDto.PERCENT_OFF,
+            rateMillionths = 150_000,
+        )
+        val promotion = office.startPromotion(percentOff)
+        delay(pause)
+        office.endPromotion(promotion.promotionId)
+    }
+
+    /** Three for the price of two, for as long as the chain exists. */
+    suspend fun startPromotions() {
+        for (product in PRODUCTS.filter { it.sku in setOf("SOAP-OAT", "TEA-MINT") }) {
+            val threeForTwo = PromotionRequestDto(
+                office.productId(product.sku),
+                "3 for 2",
+                PromotionKindDto.MULTI_BUY,
+                groupSize = 3,
+                groupPriceCents = 2 * product.priceCents,
+            )
+            office.startPromotion(threeForTwo)
+        }
+    }
 
     companion object {
         /** The rates of late 2026. */

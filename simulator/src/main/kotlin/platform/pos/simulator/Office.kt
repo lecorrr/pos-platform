@@ -26,7 +26,10 @@ import platform.pos.simulator.contract.NewPasswordDto
 import platform.pos.simulator.contract.PriceBookChangeDto
 import platform.pos.simulator.contract.ProductInputDto
 import platform.pos.simulator.contract.ProductListDto
+import platform.pos.simulator.contract.ProductPageDto
+import platform.pos.simulator.contract.PromotionRequestDto
 import platform.pos.simulator.contract.RegisterRequestDto
+import platform.pos.simulator.contract.RunningPromotionDto
 import platform.pos.simulator.contract.StoreDto
 import platform.pos.simulator.contract.StoreRequestDto
 import platform.pos.simulator.contract.StoreTaxesDto
@@ -60,6 +63,16 @@ class Office(private val address: String) : AutoCloseable {
 
     suspend fun saveProducts(products: List<ProductInputDto>): PriceBookChangeDto =
         change(HttpMethod.Put, "/products", ProductListDto(products)).read()
+
+    suspend fun productId(sku: String): String =
+        ask("/products", "search" to sku).read<ProductPageDto>().items.single { it.sku == sku }.productId
+
+    suspend fun startPromotion(promotion: PromotionRequestDto): RunningPromotionDto =
+        change(HttpMethod.Post, "/promotions", promotion).read()
+
+    suspend fun endPromotion(promotionId: String) {
+        change<Unit>(HttpMethod.Delete, "/promotions/$promotionId")
+    }
 
     suspend fun createTill(storeId: String, name: String): EnrolmentCodeDto =
         change(HttpMethod.Post, "/registers", RegisterRequestDto(storeId, name)).read()

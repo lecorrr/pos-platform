@@ -15,6 +15,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -85,8 +86,9 @@ class Simulation(
 
     /** Returns the directories of the tills. */
     private suspend fun openStores(): List<Path> {
-        val chain = Chain(office)
+        val chain = Chain(office, random)
         val stores = chain.open(plan.stores, plan.runName)
+        chain.startPromotions()
         return stores.flatMapIndexed { storeIndex, store ->
             List(plan.tillsPerStore) { index ->
                 val code = office.createTill(store.storeId, "Till ${index + 1}").code
@@ -114,12 +116,15 @@ class Simulation(
         HttpPosServer(address, checkNotNull(accessOf(till)).token).use { ask(it) }
 
     private suspend fun work(crews: List<SimulatedTill>) = coroutineScope {
+        val ownersRandom = Random(random.nextLong())
+        val owner = launch { Chain(office, ownersRandom).keepChangingPrices(2.seconds) }
         crews.map { crew ->
             val days = (plan.days downTo 1).map { customersOf(today.minusDays(it.toLong())) }
             launch(Dispatchers.IO) {
                 crew.workThrough(days)
             }
         }.joinAll()
+        owner.cancel()
     }
 
     /** More of them on a Saturday, and around noon and after work. */
