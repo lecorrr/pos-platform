@@ -202,6 +202,19 @@ main {
   margin-top: 2.25rem;
 }
 
+.card {
+  max-width: 30rem;
+  margin: 1.5rem 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
 .side-by-side {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));

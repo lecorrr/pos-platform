@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from "react-router";
 import { answer, api } from "./api/client";
 import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
+import { Customers } from "./pages/Customers";
 import { Discrepancies, openCountQuery } from "./pages/Discrepancies";
 import { InvitationPage } from "./pages/InvitationPage";
 import { Overview } from "./pages/Overview";
@@ -56,6 +57,7 @@ function Office({ user }: { user: CurrentUser }) {
           <Route path="/discrepancies" element={<Discrepancies />} />
           <Route path="/settlements" element={<Settlements />} />
           <Route path="/sales-tax" element={<SalesTax />} />
+          <Route path="/customers" element={<Customers isOwner={isOwner} />} />
           <Route path="/users" element={<Users me={user} />} />
           <Route
             path="*"
@@ -106,6 +108,7 @@ function Navigation({ user }: { user: CurrentUser }) {
       <NavLink to="/settlements">Settlements</NavLink>
       <NavLink to="/sales-tax">Sales tax</NavLink>
       <span className="group">People</span>
+      <NavLink to="/customers">Customers</NavLink>
       {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
       <div className="me">
         <span>{user.name}</span>
