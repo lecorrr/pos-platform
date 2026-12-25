@@ -8,12 +8,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import platform.pos.pricing.CashRounding
+import platform.pos.pricing.PricedCart
 import platform.pos.pricing.Pricing
 import platform.pos.register.contract.CashMovedDto
 import platform.pos.register.contract.RegisterStateDto
+import platform.pos.register.contract.SaleDto
+import platform.pos.register.contract.SaleLineDto
 import platform.pos.register.contract.ShiftClosedDto
 import platform.pos.register.contract.ShiftOpenedDto
+import platform.pos.register.contract.TenderDto
+import platform.pos.register.contract.TenderKindDto
 import java.nio.file.Path
+import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -21,6 +28,12 @@ import kotlin.math.absoluteValue
 
 /** The cashier has to do something else. The message says what is wrong. */
 class NotPossible(message: String) : RuntimeException(message)
+
+/** How the customer pays. */
+sealed interface PayWith {
+    /** @property givenCents null for the exact amount */
+    data class Cash(val givenCents: Long? = null) : PayWith
+}
 
 /**
  * What a cashier does. It all works without a network.
@@ -40,12 +53,16 @@ class Till private constructor(
     @Volatile
     private var ledger = Ledger()
     private val journal = JournalFile(directory.journal, clock) { ledger = ledger.after(it) }
+    private val printer = ReceiptPrinter()
+    private val random = SecureRandom()
     private val oneAtATime = Mutex()
 
     val sync = Sync(journal, shop, pricesOnDisk, server, clock, disk)
     val settings: RegisterStateDto get() = shop.value
     val prices: Prices get() = pricesOnDisk.value
     val shift: OpenShift? get() = ledger.shift
+
+    fun newCart() = Cart(prices)
 
     override fun close() = journal.close()
 
@@ -77,6 +94,55 @@ class Till private constructor(
         write(Kinds.SHIFT_CLOSED, ShiftClosedDto(shift.shiftId, shift.cashier, requireCash(countedCents)))
         countedCents - shift.cashCents
     }
+
+    suspend fun sell(cart: Cart, payWith: PayWith): Receipt = change {
+        val shift = needShift()
+        val priced = cart.price()
+        val payment = pay(priced.totalCents(), payWith)
+        val sale = SaleDto(
+            saleId = newId(),
+            shiftId = shift.shiftId,
+            cashier = shift.cashier,
+            priceBookVersion = cart.priceBookVersion,
+            rewardCents = priced.lines.sumOf { it.rewardCents },
+            lines = priced.lines.map { it.toMessage() },
+            netCents = priced.netCents,
+            taxCents = priced.taxCents,
+            cashRoundingCents = payment.roundingCents,
+            tenders = payment.tenders,
+            receiptToken = ReceiptPrinter.newCode(random),
+        )
+        val at = write(Kinds.SALE, sale)
+        printer.print(settings, at, sale, cart.names(), payment.changeCents)
+    }
+
+    private class Payment(val tenders: List<TenderDto>, val roundingCents: Long = 0, val changeCents: Long = 0)
+
+    private fun pay(totalCents: Long, payWith: PayWith): Payment = when (payWith) {
+        is PayWith.Cash -> payCash(totalCents, payWith.givenCents)
+    }
+
+    private fun payCash(totalCents: Long, givenCents: Long?): Payment {
+        val rounding = CashRounding.valueOf(settings.store.cashRounding.value).adjustmentCents(totalCents)
+        val due = totalCents + rounding
+        val given = givenCents ?: due
+        if (given < due) throw NotPossible("It costs ${dollars(due)}, so ${dollars(due - given)} are missing")
+        // One or two cents are rounded to nothing.
+        val tenders = if (due == 0L) emptyList() else listOf(TenderDto(TenderKindDto.CASH, due))
+        return Payment(tenders, rounding, given - due)
+    }
+
+    private fun PricedCart.Line.toMessage() = SaleLineDto(
+        lineNo = lineNo,
+        productId = productId,
+        quantity = quantity,
+        unitPriceCents = unitPriceCents,
+        promotionId = promotionId,
+        promotionCents = promotionCents,
+        rewardCents = rewardCents,
+        netCents = netCents,
+        taxCents = taxCents,
+    )
 
     private fun needShift(): OpenShift = ledger.shift ?: throw NotPossible("Open a shift first")
 

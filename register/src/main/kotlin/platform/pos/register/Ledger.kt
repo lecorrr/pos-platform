@@ -5,10 +5,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import platform.pos.register.contract.CashMovedDto
 import platform.pos.register.contract.JournalEntryDto
+import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.ShiftOpenedDto
+import platform.pos.register.contract.TenderDto
+import platform.pos.register.contract.TenderKindDto
 
 /** The kinds of journal entries. */
 object Kinds {
+    const val SALE = "SALE"
     const val SHIFT_OPENED = "SHIFT_OPENED"
     const val CASH_MOVED = "CASH_MOVED"
     const val SHIFT_CLOSED = "SHIFT_CLOSED"
@@ -30,8 +34,12 @@ data class Ledger(val shift: OpenShift? = null) {
 
         Kinds.CASH_MOVED -> Ledger(shift?.plus(entry.content.read<CashMovedDto>().amountCents))
 
+        Kinds.SALE -> Ledger(shift?.plus(entry.content.read<SaleDto>().tenders.cash()))
+
         else -> Ledger(shift)
     }
 
     private fun OpenShift.plus(cents: Long) = copy(cashCents = cashCents + cents)
+
+    private fun List<TenderDto>.cash() = filter { it.kind == TenderKindDto.CASH }.sumOf { it.amountCents }
 }
