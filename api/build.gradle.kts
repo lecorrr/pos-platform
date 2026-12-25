@@ -6,8 +6,10 @@ dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.jdbc)
+    implementation(libs.spring.boot.starter.actuator)
     implementation(libs.jackson.kotlin)
     implementation(libs.kotlin.reflect)
+    runtimeOnly(libs.micrometer.prometheus)
     runtimeOnly(libs.postgresql)
 
     testImplementation(testFixtures(project(":schema")))

@@ -16,6 +16,11 @@ class TestHttp(private val baseUrl: String) {
         operator fun get(name: String): JsonNode = body.path(name)
     }
 
+    /** For answers that are no JSON. */
+    fun text(path: String): String = HttpClient.newHttpClient()
+        .send(request(path).build(), HttpResponse.BodyHandlers.ofString())
+        .body()
+
     /** Neither a browser nor a till. */
     fun send(method: String, path: String, headers: Map<String, String?> = emptyMap()): Answer =
         send(HttpClient.newHttpClient(), method, path, null, headers)
