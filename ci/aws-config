@@ -1,0 +1,12 @@
+# Who the pipeline is in each account. The scripts choose the profile that is called like the environment, and
+# Terraform refuses to work if it ends up in another account, see the variable account.
+
+[profile staging]
+role_arn = arn:aws:iam::222222222222:role/pos-pipeline
+credential_source = Ec2InstanceMetadata
+region = us-east-1
+
+[profile prod]
+role_arn = arn:aws:iam::333333333333:role/pos-pipeline
+credential_source = Ec2InstanceMetadata
+region = us-east-1

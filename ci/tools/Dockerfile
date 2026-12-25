@@ -36,7 +36,8 @@ COPY --from=koalaman/shellcheck:v0.12.0 /bin/shellcheck /usr/local/bin/
 COPY --from=hadolint/hadolint:v2.17.0 /bin/hadolint /usr/local/bin/
 COPY --from=rhysd/actionlint:1.7.12 /usr/local/bin/actionlint /usr/local/bin/
 
-ENV TFLINT_PLUGIN_DIR=/opt/tflint TF_IN_AUTOMATION=1 CHECKPOINT_DISABLE=1 AWS_PAGER=
+# IN_TOOLS tells the scripts of ci/ that they have arrived.
+ENV IN_TOOLS=1 TFLINT_PLUGIN_DIR=/opt/tflint TF_IN_AUTOMATION=1 CHECKPOINT_DISABLE=1 AWS_PAGER=
 WORKDIR /work
 ENTRYPOINT []
 CMD ["bash"]

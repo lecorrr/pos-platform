@@ -20,7 +20,7 @@ check_page() {
 # Terraform, scripts, images, and a search for secrets.
 check_configuration() {
   docker compose --progress quiet build tools
-  docker compose --progress quiet run --rm --no-deps --no-TTY tools ci/check-configuration.sh
+  ci/run.sh local tools ci/check-configuration.sh
 }
 
 case ${1:-all} in

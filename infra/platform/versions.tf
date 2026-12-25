@@ -9,7 +9,7 @@ terraform {
     }
   }
 
-  # The bucket comes from the command line, because every account has its own. S3 itself locks the state.
+  # The bucket comes from the command line, see ci/terraform.sh: every account has its own. S3 itself locks the state.
   backend "s3" {
     key          = "platform.tfstate"
     region       = "us-east-1"

@@ -8,7 +8,7 @@ terraform {
     }
   }
 
-  # The bucket comes from the command line.
+  # The bucket comes from the command line, see ci/terraform.sh.
   backend "s3" {
     key          = "account.tfstate"
     region       = "us-east-1"

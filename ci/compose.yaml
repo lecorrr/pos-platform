@@ -1,0 +1,27 @@
+# The containers in which the pipeline works on environments in AWS. ci/run.sh starts them.
+
+name: pos-ci
+
+services:
+  # Terraform, the AWS command line and the rest, see tools/Dockerfile.
+  tools:
+    build: tools
+    image: pos-tools:local
+    # Jenkins has no keys. Its machine has a role, and AWS tells who that is only to the machine itself.
+    network_mode: host
+    environment:
+      AWS_CONFIG_FILE: /work/ci/aws-config
+      AWS_PROFILE: ${POS_ENVIRONMENT:?Start this with ci/run.sh}
+      # Whoever is not Jenkins brings credentials along. They count more than the profile.
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+      TERRAFORM_DATA: /terraform
+      # Its list of known holes, which it looks for a new version of twice a day.
+      TRIVY_CACHE_DIR: /terraform/trivy
+    volumes:
+      - ..:/work:ro
+      - terraform:/terraform
+
+volumes:
+  terraform:

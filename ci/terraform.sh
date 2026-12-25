@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs Terraform on an environment, with the account, the state and the variables of that environment:
+#
+#   ci/terraform.sh staging platform plan -var release=1.4.0-3f2a9c1
+#   ci/terraform.sh staging platform output
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+[ $# -ge 3 ] || { echo "Usage: ci/terraform.sh <environment> account|platform <command> [options]" >&2; exit 2; }
+# From here on in the container with the tools, see ci/run.sh.
+[ -n "${IN_TOOLS:-}" ] || exec ci/run.sh "$1" tools "ci/${0##*/}" "$@"
+environment=$1 configuration=$2 command=$3
+shift 3
+[ -f "infra/$configuration/environments/$environment.tfvars" ] || { echo "No such environment: $environment" >&2; exit 2; }
+
+export TF_DATA_DIR=$TERRAFORM_DATA/$configuration-$environment
+account=$(aws sts get-caller-identity --query Account --output text)
+backend=("-backend-config=bucket=pos-$account-state")
+
+terraform="terraform -chdir=infra/$configuration"
+$terraform init -input=false -reconfigure -lockfile=readonly "${backend[@]}" > /dev/null
+
+case $command in
+  plan | apply | destroy | import) exec $terraform "$command" "-var-file=environments/$environment.tfvars" "$@" ;;
+  *) exec $terraform "$command" "$@" ;;
+esac
