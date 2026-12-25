@@ -195,6 +195,20 @@ oldest one waits for 43 seconds at worst. That is in the first minute, and then 
 on. If there is no connection for the deleting, it remembers what it has sent. Before, these messages went out twice,
 which made more work for a database that had too much already.
 
+### Long reports took the connections from the tills
+
+A report over a year keeps a connection to the database for seconds, and an instance has 15 of them. Whoever gets none
+in three seconds is asked to try again. 24 tills hand over their sales, while some people open such reports again and
+again:
+
+| People with reports | Before: median / 99 %, ms | Now |
+|---:|---:|---:|
+| 5 | 92 / 395 | 93 / 389 |
+| 30 | 3,066 / 5,677 | 76 / 338 |
+
+Now three reports run at a time on each instance. The others wait for their turn for up to ten seconds (`Bulkhead`),
+and are then asked to try again. The sign-in has a bulkhead too, because checking a password takes 64 MB of memory.
+
 ## What did not help
 
 - **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first

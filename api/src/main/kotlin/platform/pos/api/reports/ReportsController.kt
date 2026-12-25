@@ -1,5 +1,8 @@
 package platform.pos.api.reports
 
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -9,13 +12,32 @@ import platform.pos.api.contract.office.JurisdictionTaxDto
 import platform.pos.api.contract.office.ProductSalesDto
 import platform.pos.api.contract.office.ReportsApi
 import platform.pos.api.contract.office.SalesTaxReportDto
+import platform.pos.api.platform.ApiProblem
+import platform.pos.api.platform.Bulkhead
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.OFFICE_API
 import platform.pos.api.platform.all
 import platform.pos.api.platform.one
 import platform.pos.api.platform.sql
+import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
+
+@Configuration(proxyBeanMethods = false)
+class ReportsConfig {
+    /**
+     * A report over a year keeps a connection to the database for a second or more. There are 15 of them, and if the
+     * office could take them all, no till of any merchant would get an answer. See docs/performance.md.
+     */
+    @Bean
+    fun reportsBulkhead() = Bulkhead(maxConcurrent = 3, maxWait = Duration.ofSeconds(10)) {
+        ApiProblem(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "try-again",
+            "Many reports are wanted right now, please try again in a few seconds",
+        )
+    }
+}
 
 /** Adds up what other packages store. It only reads, with SQL of its own. */
 @RestController
@@ -24,6 +46,7 @@ class ReportsController(
     private val db: JdbcClient,
     private val transactions: MerchantTransactions,
     private val principal: CurrentPrincipal,
+    private val bulkhead: Bulkhead,
 ) : ReportsApi {
     /** What one jurisdiction gets, or without a jurisdiction, what nobody taxes. */
     private data class TaxRow(
@@ -60,9 +83,11 @@ class ReportsController(
         query: (Array<Pair<String, Any?>>) -> T,
     ): T {
         requirePeriod(from, to)
-        return transactions.read(principal.office().merchantId) {
-            db.sql(PLAN_EACH_PERIOD).update()
-            query(arrayOf("from" to from, "to" to to, "store" to storeId))
+        return bulkhead.execute {
+            transactions.read(principal.office().merchantId) {
+                db.sql(PLAN_EACH_PERIOD).update()
+                query(arrayOf("from" to from, "to" to to, "store" to storeId))
+            }
         }
     }
 

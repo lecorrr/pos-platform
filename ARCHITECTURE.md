@@ -128,6 +128,7 @@ Production only gets releases that have passed on staging, and a person says yes
 | An instance dies | The other one goes on. A few requests fail and are tried again |
 | The database freezes or moves to the other zone | Requests fail after a few seconds. The tills come back later and later, each at its own moment, so nothing is run over when it returns |
 | The function cannot write | Messages are given up after five attempts, and an alarm rings. After it is mended, they go back into the queue |
+| Everybody wants a long report at once | Three at a time on each instance, the others wait for up to ten seconds. The tills notice nothing |
 | A release fails | The rollout goes back by itself when requests fail. Otherwise the job "Deploy a release" with the release of before |
 | The database is lost | It is restored to a point in time. The tills notice that the server knows less than they do, and hand over the rest again |
 | A till breaks | A new one takes over its number and goes on from what the server has. What only the broken disk had is lost, unless somebody can read it |

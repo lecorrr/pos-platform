@@ -43,7 +43,8 @@ back.
 
 2. **503** means that the database did not answer in time: go to [The database is
    busy](#the-database-is-busy). If it is moving to the other zone, that takes a minute or two, and nothing
-   has to be done.
+   has to be done. If all of them are routes of reports, too many people wanted one at the same moment: only
+   three run at a time on each instance, so that the tills always get a connection to the database.
 3. **502 and 504** come from the load balancer and are not in our log: an instance died or does not
    answer. The load balancer stops sending to it after 30 seconds, and the group replaces it. Did its memory
    run out?

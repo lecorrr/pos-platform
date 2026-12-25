@@ -1,6 +1,7 @@
 package platform.pos.api.reports
 
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -10,11 +11,15 @@ import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.access.OfficePrincipal
 import platform.pos.api.contract.office.RoleDto
+import platform.pos.api.platform.Bulkhead
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.all
 import platform.pos.api.platform.sql
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ReportsTest : ApiTest() {
     private val noon = "T17:00:00Z"
@@ -116,6 +121,24 @@ class ReportsTest : ApiTest() {
             assertThat(shop.owner.get("/reports/top-products?$filter").body).hasSize(sales)
             assertThat(shop.owner.get("/reports/sales-tax?$filter")["dueCents"].asLong()).isEqualTo(sales * 89L)
         }
+    }
+
+    /** With all connections in the hands of reports, no till of any merchant would get an answer. */
+    @Test
+    fun `only a few reports run at once, and tills do not wait for them`(@Autowired bulkhead: Bulkhead) {
+        val shop = Shop(http).apply { taxes() }
+        val till = shop.till()
+        val end = CountDownLatch(1)
+        val others = List(3) { Thread.startVirtualThread { bulkhead.execute { end.await() } } }
+        val report = CompletableFuture.supplyAsync { shop.owner.get("/reports/daily-sales?$december") }
+
+        await().until { bulkhead.waiting > 0 }
+        assertThat(till.api.get("/state").status).isEqualTo(200)
+        assertThat(report).isNotDone()
+
+        end.countDown()
+        others.forEach { it.join() }
+        assertThat(report.get(10, TimeUnit.SECONDS).status).isEqualTo(200)
     }
 
     @Test
