@@ -13,6 +13,7 @@ locals {
     api = "api.${var.host}"
   }
 
+  office_address   = local.https ? "https://${local.hosts.office}" : "http://${local.hosts.office}:4566"
   receipts_address = local.https ? "https://${local.hosts.receipts}" : "http://${local.hosts.receipts}:4566"
 
   # What the pipeline has put into the account, see infra/account.
@@ -100,4 +101,13 @@ module "receipts" {
   receipt_days         = var.receipt_days
   https                = local.https
   is_protected         = var.is_protected
+}
+
+module "settlements" {
+  source = "../modules/settlements"
+
+  name           = local.name
+  office_address = local.office_address
+  https          = local.https
+  is_protected   = var.is_protected
 }

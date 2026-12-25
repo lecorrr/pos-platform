@@ -2,6 +2,10 @@ output "release" {
   value = var.release
 }
 
+output "office_address" {
+  value = local.office_address
+}
+
 output "receipts_address" {
   value = local.receipts_address
 }
