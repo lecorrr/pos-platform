@@ -2,14 +2,18 @@ package platform.pos.api.settlements
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.TestAws
+import platform.pos.api.TestClock
 import platform.pos.api.paidOut
 import platform.pos.api.processorRef
 import platform.pos.api.settled
 import platform.pos.api.totalCents
 import platform.pos.api.upload
+import java.time.LocalDate
 
 /** Files go the real way: a presigned address, the bucket, a message of S3 in the queue, and the listener. */
 class SettlementsTest : ApiTest() {
@@ -117,6 +121,28 @@ class SettlementsTest : ApiTest() {
 
         assertThat(settlement["state"].asString()).isEqualTo("REJECTED")
         assertThat(settlement["rejection"].asString()).startsWith("Line 2: 'yesterday' is no day")
+    }
+
+    /** The latest day of all files decides which payments are missing. */
+    @ParameterizedTest
+    @ValueSource(strings = ["2062-12-02", "+9999999-12-02"])
+    fun `a file from the future is rejected`(day: String) {
+        val shop = Shop(http)
+
+        val settlement = shop.upload(listOf(settled("pay_000001", 1000, day)))
+
+        assertThat(settlement["state"].asString()).isEqualTo("REJECTED")
+        assertThat(settlement["rejection"].asString()).isEqualTo("$day is yet to come")
+    }
+
+    @Test
+    fun `where the processor is, it may be tomorrow already`() {
+        val shop = Shop(http)
+        val tomorrow = LocalDate.now(TestClock).plusDays(1)
+
+        val settlement = shop.upload(listOf(settled("pay_000001", 1000, "$tomorrow")))
+
+        assertThat(settlement["state"].asString()).isEqualTo("IMPORTED")
     }
 
     @Test

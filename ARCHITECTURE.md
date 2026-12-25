@@ -156,7 +156,7 @@ settlement files, and managers upload them; customers open receipts; Jenkins dep
 | A cashier gives discounts by changing the till | The server works out every price again and reports the difference |
 | A cashier refunds more than was sold | `REFUND_TOO_LARGE`, whichever tills the refunds came from |
 | Money is missing in the drawer | The server adds up each shift from its entries and compares it with what was counted |
-| A settlement file with rubbish in it | At most 10 MB, and exactly as long as announced. Every line has to fit the format, and one bad line rejects the file, with the reason |
+| A settlement file with rubbish in it | At most 10 MB, and exactly as long as announced. Every line has to fit the format, and one bad line rejects the file, with the reason. So does a day that is yet to come, because the latest day of all files decides which payments are missing |
 | A product name with a script in it, on a receipt | Escaped, and the receipts have a host of their own with a policy that allows no scripts |
 | Guessing the address of a receipt | 130 random bits. They are in no log of ours: requests are logged by route, not by address |
 | Phone numbers in logs | They are only ever in the body of a request. The log has ids |

@@ -13,6 +13,8 @@ import software.amazon.awssdk.services.s3.S3Client
 import tools.jackson.databind.json.JsonMapper
 import java.net.URLDecoder
 import java.security.MessageDigest
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 /** Reads settlement files as soon as they are in the bucket. */
@@ -24,6 +26,7 @@ class SettlementImport(
     private val reconciliation: Reconciliation,
     private val s3: S3Client,
     private val json: JsonMapper,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -48,6 +51,7 @@ class SettlementImport(
         val hash = MessageDigest.getInstance("SHA-256").digest(content)
         try {
             val file = SettlementFile.parse(String(content))
+            requirePast(file.settledOn)
             transactions.write(key.merchantId) {
                 if (!isWaiting(key.settlementId)) return@write
                 lock.lockExclusive(key.merchantId)
@@ -57,6 +61,14 @@ class SettlementImport(
         } catch (unusable: UnusableFile) {
             transactions.write(key.merchantId) { reject(key.settlementId, unusable.message) }
         }
+    }
+
+    /**
+     * The latest day of all files says which payments should have come by now. After a wrong year, nobody would hear of a
+     * missing one again. Where the processor is, it may be tomorrow already.
+     */
+    private fun requirePast(day: LocalDate) {
+        if (day > LocalDate.now(clock).plusDays(1)) throw UnusableFile("$day is yet to come")
     }
 
     /** False when the message came twice. The row stays locked, so the second one waits for the first. */
