@@ -84,6 +84,18 @@ class ConstraintsTest {
             """INSERT INTO shifts (merchant_id, shift_id, register_id, store_id, opened_at, opened_by, float_cents, closed_at)
                    VALUES (:merchant, :shift, :register, :store, now(), 'Ann', 0, now())""",
         ),
+        arguments(
+            "members_phone_once_per_merchant",
+            "INSERT INTO members (merchant_id, phone, name) VALUES (:merchant, '+12125550123', 'Twin')",
+        ),
+        arguments(
+            "members_phone_is_a_us_number",
+            "INSERT INTO members (merchant_id, phone, name) VALUES (:merchant, '555-0123', 'M')",
+        ),
+        arguments(
+            "point_movements_have_the_sign_of_their_kind",
+            "INSERT INTO point_movements VALUES (:merchant, :member, 'REDEEMED', gen_random_uuid(), 5, now())",
+        ),
     )
 
     @Test

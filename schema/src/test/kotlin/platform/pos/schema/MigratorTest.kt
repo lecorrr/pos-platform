@@ -39,6 +39,7 @@ class MigratorTest {
             "DELETE FROM journal_entries",
             "UPDATE sales SET net_cents = 0",
             "DELETE FROM sales",
+            "UPDATE point_movements SET points = 1",
             "UPDATE audit_log SET action = 'nothing'",
             "DELETE FROM audit_log",
             "INSERT INTO merchants (name) VALUES ('Another')",

@@ -9,6 +9,7 @@ class Fixture private constructor(val merchantId: UUID, val userId: UUID) {
     val productId: UUID = UUID.randomUUID()
     val saleId: UUID = UUID.randomUUID()
     val shiftId: UUID = UUID.randomUUID()
+    val memberId: UUID = UUID.randomUUID()
 
     /** Stands in for names in the statements of a test, so that they stay readable. */
     fun fill(sql: String): String = mapOf(
@@ -19,6 +20,7 @@ class Fixture private constructor(val merchantId: UUID, val userId: UUID) {
         ":product" to productId,
         ":sale" to saleId,
         ":shift" to shiftId,
+        ":member" to memberId,
     ).entries.fold(sql) { text, (name, id) -> text.replace(name, "'$id'") }
 
     private fun insertRows() = TestDatabase.asMerchant(merchantId) { connection ->
@@ -50,6 +52,7 @@ class Fixture private constructor(val merchantId: UUID, val userId: UUID) {
                 """INSERT INTO sales (merchant_id, sale_id, register_id, seq, store_id, shift_id, cashier, occurred_at,
                                       business_date, price_book_version, net_cents, tax_cents, cash_rounding_cents, receipt_token)
                    VALUES (:merchant, :sale, :register, 1, :store, :shift, 'Ann', now(), current_date, 1, 1200, 107, 0, 'token-1')""",
+                "INSERT INTO members (merchant_id, member_id, phone, name) VALUES (:merchant, :member, '+12125550123', 'Mia')",
             )
     }
 }
