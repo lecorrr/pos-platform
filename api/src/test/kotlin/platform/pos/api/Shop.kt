@@ -4,12 +4,21 @@ import platform.pos.schema.NewMerchant
 import platform.pos.schema.TestDatabase
 import java.util.UUID
 
-/** A merchant whose owner signed in, all through the API. */
-class Shop(private val http: TestHttp) {
+/** A merchant whose owner signed in and opened a store, all through the API. */
+class Shop(private val http: TestHttp, zone: String = "America/New_York", cashRounding: String = "NONE") {
     val ownerEmail = "${UUID.randomUUID()}@example.com"
     private val created = NewMerchant(TestDatabase.owner).create("Hudson Outfitters", "Olga Owner", ownerEmail)
     val merchantId: UUID = created.merchantId
     val owner = signedIn(created.invitationToken, ownerEmail)
+    val storeId: String = owner.post(
+        "/stores",
+        mapOf(
+            "name" to "Brooklyn",
+            "address" to "210 Atlantic Ave, Brooklyn, NY 11201",
+            "timeZone" to zone,
+            "cashRounding" to cashRounding,
+        ),
+    )["storeId"].asString()
 
     private fun signedIn(invitationToken: String, email: String): TestHttp.Browser = http.Browser().also {
         it.get("/session")

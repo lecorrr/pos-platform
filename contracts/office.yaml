@@ -14,6 +14,7 @@ security:
 tags:
   - name: Session
   - name: Users
+  - name: Stores
 paths:
   /session:
     post:
@@ -120,6 +121,35 @@ paths:
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
         "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /stores:
+    get:
+      tags: [Stores]
+      operationId: listStores
+      responses:
+        "200":
+          description: All stores
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Store" }
+    post:
+      tags: [Stores]
+      operationId: createStore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoreRequest" }
+      responses:
+        "201":
+          description: The store
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     session:
@@ -185,3 +215,20 @@ components:
         user: { $ref: "#/components/schemas/User" }
         token: { type: string }
         expiresAt: { type: string, format: date-time }
+    StoreRequest:
+      type: object
+      required: [name, address, timeZone, cashRounding]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        address: { type: string, minLength: 1, maxLength: 200 }
+        timeZone: { type: string, maxLength: 60, example: America/New_York }
+        cashRounding: { $ref: "common.yaml#/components/schemas/CashRounding" }
+    Store:
+      type: object
+      required: [storeId, name, address, timeZone, cashRounding]
+      properties:
+        storeId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        timeZone: { type: string }
+        cashRounding: { $ref: "common.yaml#/components/schemas/CashRounding" }

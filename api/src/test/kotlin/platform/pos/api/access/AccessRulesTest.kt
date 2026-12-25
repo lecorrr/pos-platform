@@ -35,6 +35,7 @@ class AccessRulesTest : ApiTest() {
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
                     .first { it["role"].asString() == "MANAGER" }["userId"].asString(),
+                "storeId" to shop.storeId,
             )
         }
     }
@@ -44,7 +45,10 @@ class AccessRulesTest : ApiTest() {
         "POST /users" ->
             mapOf("email" to "${UUID.randomUUID()}@example.com", "name" to "Max", "role" to "OWNER")
 
-        "GET /users" -> null
+        "POST /stores" ->
+            mapOf("name" to "Queens", "address" to "1", "timeZone" to "America/New_York", "cashRounding" to "NONE")
+
+        "GET /users", "GET /stores" -> null
 
         else -> if (operation.method in setOf("GET", "DELETE")) null else emptyMap<String, Any>()
     }

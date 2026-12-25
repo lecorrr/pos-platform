@@ -51,3 +51,6 @@ components:
           type: integer
           format: int64
           description: Only with the code journal-gap
+    CashRounding:
+      type: string
+      enum: [NONE, NEAREST_NICKEL]
