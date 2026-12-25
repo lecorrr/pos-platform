@@ -24,8 +24,10 @@ import platform.pos.api.platform.isTransientDatabaseFailure
 import platform.pos.api.platform.one
 import platform.pos.api.platform.sql
 import platform.pos.api.platform.sqlForAll
+import platform.pos.api.platform.storable
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.StringNode
 import java.security.MessageDigest
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -56,10 +58,24 @@ class Journal(
     // is the one that matters.
     private val quarantined = meters.counter("pos.journal.quarantined")
 
-    fun append(caller: RegisterPrincipal, entries: List<JournalEntryDto>): JournalReceiptDto {
+    fun append(caller: RegisterPrincipal, sent: List<JournalEntryDto>): JournalReceiptDto {
+        val entries = sent.map { it.copy(content = storable(it.content)) }
         requireConsecutive(entries)
         val receipts = parts(entries).map { appendPart(caller, it) }
         return JournalReceiptDto(receipts.last().lastSeq, receipts.flatMap { it.quarantined })
+    }
+
+    /** One character that PostgreSQL refuses, in a name that somebody typed in, would hold up the till for ever. */
+    private fun storable(node: JsonNode): JsonNode = when {
+        node.isString -> StringNode.valueOf(node.stringValue().storable())
+
+        node.isArray -> json.createArrayNode().apply { node.values().forEach { add(storable(it)) } }
+
+        node.isObject -> json.createObjectNode().apply {
+            node.properties().forEach { (name, value) -> set(name.storable(), storable(value)) }
+        }
+
+        else -> node
     }
 
     /**

@@ -24,3 +24,6 @@ inline fun <reified T : Any> StatementSpec.oneOrNull(): T? = query(T::class.java
 fun NamedParameterJdbcOperations.sqlForAll(sql: String, rows: List<Map<String, Any?>>) {
     if (rows.isNotEmpty()) batchUpdate(sql.trimIndent(), rows.map(::MapSqlParameterSource).toTypedArray())
 }
+
+/** PostgreSQL has no place for the character NUL in a text, and refuses the whole statement for it. */
+fun String.storable(): String = replace('\u0000', '\uFFFD')

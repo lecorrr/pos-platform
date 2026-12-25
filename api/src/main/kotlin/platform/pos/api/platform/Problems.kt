@@ -58,7 +58,7 @@ fun isTransientDatabaseFailure(failure: Exception): Boolean =
     failure is TransientDataAccessException || failure is RecoverableDataAccessException ||
         failure is NonTransientDataAccessResourceException || failure is TransactionException
 
-/** A text with the character NUL, which JSON can hold and PostgreSQL cannot. */
+/** A text with the character NUL, which JSON can hold and PostgreSQL cannot. See [storable]. */
 private fun isUnstorableText(failure: Exception): Boolean =
     failure is DataAccessException && (failure.mostSpecificCause as? SQLException)?.sqlState == "22021"
 

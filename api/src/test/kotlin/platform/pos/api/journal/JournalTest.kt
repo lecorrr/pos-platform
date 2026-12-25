@@ -116,6 +116,21 @@ class JournalTest : ApiTest() {
     }
 
     @Test
+    fun `a character that PostgreSQL cannot store does not hold up the till`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val odd = till.sale(mug to 1).with("cashier" to "A\u0000na", "x\u0000" to listOf("\u0000"))
+        val next = till.sale(mug to 2)
+
+        till.hand(odd, next)
+
+        assertThat(till.send(odd, next).status).describedAs("the same again").isEqualTo(200)
+        assertThat(count(shop, "sales WHERE cashier = 'A\uFFFDna'")).isEqualTo(1)
+        assertThat(count(shop, "sales")).isEqualTo(2)
+    }
+
+    @Test
     fun `a batch is one to the till, however the server divides it around the refunds`() {
         val shop = Shop(http).apply { taxes() }
         val mug = shop.product("Mug", 1000)
