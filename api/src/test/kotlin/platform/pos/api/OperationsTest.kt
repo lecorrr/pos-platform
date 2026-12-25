@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.security.core.userdetails.UserDetailsService
+import platform.pos.api.access.SecurityConfig
 
 /** What matters to whoever runs the service. */
 class OperationsTest : ApiTest() {
@@ -37,5 +38,12 @@ class OperationsTest : ApiTest() {
     @Test
     fun `Spring has made up no user of its own`(@Autowired users: ObjectProvider<UserDetailsService>) {
         assertThat(users).isEmpty()
+    }
+
+    @Test
+    fun `passwords are hashed slowly and with a lot of memory`() {
+        val hash = SecurityConfig(TestHttp.json).passwordEncoder().encode(Shop.PASSWORD)
+
+        assertThat(hash).startsWith("\$argon2id\$v=19\$m=65536,t=3,p=1$")
     }
 }

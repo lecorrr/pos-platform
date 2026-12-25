@@ -9,6 +9,8 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
+import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import platform.pos.schema.TestDatabase
@@ -44,6 +46,11 @@ abstract class ApiTest {
         @Bean
         @Primary
         fun testClock(): TestClock = TestClock
+
+        /** The real one takes a quarter of a second on purpose, for each of the hundreds of sign-ins here. */
+        @Bean
+        @Primary
+        fun fastPasswordEncoder(): PasswordEncoder = Argon2PasswordEncoder(16, 32, 1, 1024, 1)
     }
 
     companion object {
@@ -54,6 +61,7 @@ abstract class ApiTest {
             mapOf(
                 "POS_DB_URL" to TestDatabase.jdbcUrl,
                 "POS_DB_PASSWORD" to TestDatabase.APP_PASSWORD,
+                "POS_SECURE_COOKIES" to "false",
                 "management.server.port" to "0",
             ).forEach { (name, value) -> registry.add(name) { value } }
         }

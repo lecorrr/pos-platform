@@ -1,19 +1,33 @@
 package platform.pos.api.access
 
+import jakarta.servlet.FilterChain
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.MDC
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
+import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpMethod.GET
+import org.springframework.http.HttpMethod.POST
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.config.annotation.web.ExceptionHandlingDsl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.core.context.SecurityContextImpl
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
+import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
+import org.springframework.security.web.access.intercept.AuthorizationFilter
+import org.springframework.transaction.TransactionException
+import org.springframework.web.filter.OncePerRequestFilter
+import org.springframework.web.servlet.HandlerExceptionResolver
 import platform.pos.api.platform.UPTIME_ROUTE
 import platform.pos.api.platform.problemOf
 import tools.jackson.databind.json.JsonMapper
@@ -21,9 +35,34 @@ import tools.jackson.databind.json.JsonMapper
 /** Which request needs what. A route that is not listed here is closed. */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig(private val json: JsonMapper) {
-    /** Health and metrics have a port of their own, which only the load balancer and Prometheus reach. */
     @Bean
     @Order(1)
+    fun office(
+        http: HttpSecurity,
+        sessions: OfficeSessions,
+        handlerExceptionResolver: HandlerExceptionResolver,
+    ): SecurityFilterChain {
+        // Hands the page a cookie it can read, and expects the value back in a header.
+        http.csrf { it.spa() }
+        http {
+            securityMatcher("/api/office/**")
+            securityContext { requireExplicitSave = true }
+            authorizeHttpRequests {
+                authorize(POST, "/api/office/v1/session", permitAll)
+                authorize(GET, "/api/office/v1/invitations/*", permitAll)
+                authorize(POST, "/api/office/v1/invitations/*", permitAll)
+                authorize("/api/office/v1/**", authenticated)
+                authorize(anyRequest, denyAll)
+            }
+            addFilterBefore<AuthorizationFilter>(PrincipalFilter(handlerExceptionResolver, sessions::find))
+            exceptionHandling { answersAsProblems() }
+        }
+        return http.build()
+    }
+
+    /** Health and metrics have a port of their own, which only the load balancer and Prometheus reach. */
+    @Bean
+    @Order(2)
     fun actuator(http: HttpSecurity): SecurityFilterChain {
         http {
             securityMatcher(EndpointRequest.toAnyEndpoint())
@@ -33,7 +72,7 @@ class SecurityConfig(private val json: JsonMapper) {
     }
 
     @Bean
-    @Order(2)
+    @Order(3)
     fun everythingElse(http: HttpSecurity): SecurityFilterChain {
         http {
             authorizeHttpRequests {
@@ -44,6 +83,10 @@ class SecurityConfig(private val json: JsonMapper) {
         }
         return http.build()
     }
+
+    /** 64 MiB and three rounds: about a quarter of a second, which nobody notices who signs in once. */
+    @Bean
+    fun passwordEncoder(): PasswordEncoder = Argon2PasswordEncoder(16, 32, 1, 1 shl 16, 3)
 
     private fun ExceptionHandlingDsl.answersAsProblems() {
         authenticationEntryPoint = AuthenticationEntryPoint { _, response, _ ->
@@ -58,5 +101,31 @@ class SecurityConfig(private val json: JsonMapper) {
         this.status = status.value()
         contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
         outputStream.use { json.writeValue(it, problemOf(status, code, detail)) }
+    }
+}
+
+/** Puts the caller into the security context, and their ids into every line that is logged for the request. */
+private class PrincipalFilter(
+    private val problems: HandlerExceptionResolver,
+    private val find: (HttpServletRequest) -> Principal?,
+) : OncePerRequestFilter() {
+    override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
+        val principal =
+            try {
+                find(request)
+            } catch (failure: DataAccessException) {
+                problems.resolveException(request, response, null, failure)
+                return
+            } catch (failure: TransactionException) {
+                problems.resolveException(request, response, null, failure)
+                return
+            }
+        if (principal != null) {
+            val authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, emptyList())
+            SecurityContextHolder.setContext(SecurityContextImpl(authentication))
+            MDC.put("merchantId", principal.merchantId.toString())
+            MDC.put("callerId", principal.id.toString())
+        }
+        chain.doFilter(request, response)
     }
 }

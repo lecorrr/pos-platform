@@ -2,6 +2,8 @@ package platform.pos.api
 
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.net.CookieManager
+import java.net.CookiePolicy
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -14,6 +16,29 @@ class TestHttp(private val baseUrl: String) {
         val code: String? get() = body.path("code").asString(null)
 
         operator fun get(name: String): JsonNode = body.path(name)
+    }
+
+    /** One browser with its own cookies. */
+    inner class Browser(private val forwardedFor: String = "198.51.100.7") {
+        val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+        private val client: HttpClient = HttpClient.newBuilder().cookieHandler(cookies).build()
+
+        fun get(path: String): Answer = send("GET", path, null)
+
+        fun post(path: String, body: Any? = null): Answer = send("POST", path, body)
+
+        fun put(path: String, body: Any): Answer = send("PUT", path, body)
+
+        fun delete(path: String): Answer = send("DELETE", path, null)
+
+        fun send(method: String, path: String, body: Any?, csrf: String? = csrfToken()): Answer {
+            val headers = mapOf("X-Forwarded-For" to forwardedFor, "X-XSRF-TOKEN" to csrf)
+            return send(client, method, "/api/office/v1$path", body, headers)
+        }
+
+        fun csrfToken(): String? = cookies.cookieStore.cookies
+            .firstOrNull { it.name == "XSRF-TOKEN" }
+            ?.value
     }
 
     /** For answers that are no JSON. */
@@ -43,12 +68,16 @@ class TestHttp(private val baseUrl: String) {
             }
         val response = client.send(request.method(method, content).build(), HttpResponse.BodyHandlers.ofString())
         val answer = if (response.body().isBlank()) json.missingNode() else json.readTree(response.body())
+        // The contracts know optional fields, but none that may be null.
+        check(!hasNull(answer)) { "$method $path answered with a null: $answer" }
         return Answer(response.statusCode(), answer, response.headers().map())
     }
 
     /** If the application hangs, the tests fail and say where, instead of hanging as well. */
     private fun request(path: String) =
         HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofMinutes(1))
+
+    private fun hasNull(node: JsonNode): Boolean = node.isNull || node.values().any(::hasNull)
 
     companion object {
         val json: JsonMapper = JsonMapper.builder().build()

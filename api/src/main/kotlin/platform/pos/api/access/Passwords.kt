@@ -1,0 +1,78 @@
+package platform.pos.api.access
+
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Component
+import platform.pos.api.platform.ApiProblem
+import platform.pos.api.platform.MerchantTransactions
+import platform.pos.api.platform.oneOrNull
+import platform.pos.api.platform.sql
+import java.util.UUID
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+
+/** Passwords: checking one, and setting a new one. */
+@Component
+class Passwords(
+    private val db: JdbcClient,
+    private val transactions: MerchantTransactions,
+    private val encoder: PasswordEncoder,
+) {
+    data class Account(val merchantId: UUID, val userId: UUID, val passwordHash: String)
+
+    /** Checked when an address is unknown, so that the answer takes as long as for a known one. */
+    private val dummyHash = checkNotNull(encoder.encode("nobody has this password"))
+
+    /** Each check takes 64 MiB. Without a limit, a burst of attempts would take the memory of the whole service. */
+    private val checks = Semaphore(MAX_CONCURRENT_CHECKS)
+
+    fun authenticate(address: String, password: String): Account {
+        val email = address.trim().lowercase()
+
+        val account =
+            db.sql("SELECT merchant_id, user_id, password_hash FROM passwords WHERE email = :email", "email" to email)
+                .oneOrNull<Account>()
+        val matches = withOneCheck { encoder.matches(password, account?.passwordHash ?: dummyHash) }
+        if (account == null || !matches) {
+            throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
+        }
+        return account
+    }
+
+    /** In the transaction of the caller. */
+    fun set(merchantId: UUID, userId: UUID, email: String, password: String) {
+        val sql = """
+            INSERT INTO passwords (email, merchant_id, user_id, password_hash) VALUES (:email, :merchant, :user, :hash)
+            ON CONFLICT ON CONSTRAINT passwords_one_per_user
+            DO UPDATE SET email = excluded.email, password_hash = excluded.password_hash
+        """
+        db.sql(
+            sql,
+            "email" to email,
+            "merchant" to merchantId,
+            "user" to userId,
+            "hash" to withOneCheck { encoder.encode(password) },
+        ).update()
+    }
+
+    private fun <T> withOneCheck(work: () -> T): T {
+        if (!checks.tryAcquire(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            throw ApiProblem(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "too-many-attempts",
+                "Too many people are signing in, please try again",
+            )
+        }
+        try {
+            return work()
+        } finally {
+            checks.release()
+        }
+    }
+
+    private companion object {
+        const val MAX_CONCURRENT_CHECKS = 4
+        const val MAX_WAIT_SECONDS = 5L
+    }
+}

@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: What both APIs share
+  version: "1"
+paths: {}
+components:
+  responses:
+    BadRequest:
+      description: The request breaks this contract
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: Nobody is signed in, or the token is no longer valid
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: There is no such thing, or it belongs to another merchant
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Too many attempts, try again later
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [status, code, detail]
+      properties:
+        status: { type: integer, format: int32 }
+        title: { type: string }
+        detail: { type: string }
+        code:
+          type: string
+          description: Stable, for programs. The detail is for people and may change
+        expectedSeq:
+          type: integer
+          format: int64
+          description: Only with the code journal-gap

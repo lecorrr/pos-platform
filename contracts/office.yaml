@@ -1,0 +1,121 @@
+openapi: 3.0.3
+info:
+  title: Back office API
+  version: "1"
+  description: |
+    What the back office in the browser uses. Signing in sets a session cookie. Requests that change something also
+    need the value of the cookie `XSRF-TOKEN` in the header `X-XSRF-TOKEN`.
+
+    Lists come in pages: `after` takes the `next` of the page before, and a page without `next` is the last one.
+servers:
+  - url: /api/office/v1
+security:
+  - session: []
+tags:
+  - name: Session
+paths:
+  /session:
+    post:
+      tags: [Session]
+      operationId: signIn
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "429": { $ref: "common.yaml#/components/responses/TooManyRequests" }
+    get:
+      tags: [Session]
+      operationId: getCurrentUser
+      responses:
+        "200":
+          description: Who is signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+    delete:
+      tags: [Session]
+      operationId: signOut
+      responses:
+        "204": { description: Signed out }
+  /invitations/{token}:
+    get:
+      tags: [Session]
+      operationId: getInvitation
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      responses:
+        "200":
+          description: Whom the invitation is for
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+    post:
+      tags: [Session]
+      operationId: acceptInvitation
+      summary: Choose a password. The invitation works once
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPassword" }
+      responses:
+        "204": { description: The password is set }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: SESSION
+  parameters:
+    InvitationToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 200 }
+    CurrentUser:
+      type: object
+      required: [userId, name, email, role, merchantName]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        merchantName: { type: string }
+    Role:
+      type: string
+      enum: [OWNER, MANAGER]
+    Invitation:
+      type: object
+      required: [email, merchantName]
+      properties:
+        email: { type: string }
+        merchantName: { type: string }
+    NewPassword:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, minLength: 15, maxLength: 200 }

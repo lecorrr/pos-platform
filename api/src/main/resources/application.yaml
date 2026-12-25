@@ -19,14 +19,29 @@ spring:
         connectTimeout: 3
         # Multi-row inserts for batches.
         reWriteBatchedInserts: true
+  session:
+    timeout: 30m
+    jdbc:
+      # Flyway owns the tables, see schema/.
+      initialize-schema: never
   mvc:
     problemdetails:
       enabled: true
+  jackson:
+    # A field that the contract calls optional is missing, not null.
+    default-property-inclusion: non_null
 
 server:
   port: 8080
   # Requests in progress get 20 seconds to finish; the load balancer stops sending new ones first.
   shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        name: SESSION
+        http-only: true
+        same-site: strict
+        secure: ${POS_SECURE_COOKIES:true}
   error:
     whitelabel:
       enabled: false
@@ -58,3 +73,6 @@ logging:
   structured:
     format:
       console: ecs
+  level:
+    # It warns at every start about where the generator of the contracts puts @Valid. That works all the same.
+    org.hibernate.validator.internal.metadata.aggregated.CascadingMetaDataBuilder: error
