@@ -14,6 +14,7 @@ import net.jqwik.api.Combinators;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
 import platform.pos.pricing.Promotion.MultiBuy;
 import platform.pos.pricing.Promotion.PercentOff;
@@ -71,6 +72,29 @@ class PricingProperties {
                 .isEqualTo(Pricing.price(priceBook, cart, rewardCents).netCents());
         assertThat(Pricing.price(priceBook, shuffled, 0).totalCents())
                 .isEqualTo(Pricing.price(priceBook, cart, 0).totalCents());
+    }
+
+    @Property
+    void refundsInAnyStepsGiveBackExactlyWhatWasPaid(
+            @ForAll @LongRange(min = 0, max = 10_000_000) long netCents,
+            @ForAll @LongRange(min = 0, max = 1_000_000) long taxCents,
+            @ForAll @IntRange(min = 1, max = 60) int sold,
+            @ForAll Random random) {
+        long net = 0;
+        long tax = 0;
+        int refunded = 0;
+        while (refunded < sold) {
+            int quantity = 1 + random.nextInt(sold - refunded);
+            RefundShare share = RefundShare.of(netCents, taxCents, sold, refunded, quantity);
+            assertThat(share.netCents()).isNotNegative();
+            assertThat(share.taxCents()).isNotNegative();
+            net += share.netCents();
+            tax += share.taxCents();
+            refunded += quantity;
+        }
+
+        assertThat(net).isEqualTo(netCents);
+        assertThat(tax).isEqualTo(taxCents);
     }
 
     @Provide
