@@ -12,12 +12,16 @@ FROM --platform=$BUILDPLATFORM ${JAVA} AS layers
 WORKDIR /work
 COPY api/build/libs/api.jar .
 RUN java -Djarmode=tools -jar api.jar extract --layers --destination layers
+# What Alpine says about the C library. With it, ci/scan.sh sees the one thing of Alpine that is left.
+COPY --from=java /lib/apk/db/installed .
+RUN awk 'BEGIN { RS = ""; ORS = "\n\n" } /(^|\n)P:musl\n/' installed > musl && grep -q '^P:musl$' musl
 # Wherever this runs, /tmp is in memory and has the permissions of this folder. Without it, Docker makes one that only
 # root can write to, and uses that from the second start of a container on.
 RUN mkdir -p files/tmp && chmod 1777 files/tmp
 
 FROM scratch
 COPY --from=java /etc/alpine-release /etc/os-release /etc/
+COPY --from=layers /work/musl /lib/apk/db/installed
 COPY --from=layers /work/files/ /
 COPY --from=java /lib/ld-musl-*.so.1 /lib/
 COPY --from=java /opt/java/openjdk /opt/java

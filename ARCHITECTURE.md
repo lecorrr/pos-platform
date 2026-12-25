@@ -154,6 +154,7 @@ settlement files, and managers upload them; customers open receipts; Jenkins dep
 | Somebody floods the API | The firewall at CloudFront limits each address. The load balancer has no address on the internet |
 | Somebody breaks into the API | The image has no shell and no tools, a file system that cannot be written to, and no rights beyond an ordinary user. The role of the instance opens one secret, two queues, one bucket and the image. A request that somebody makes the API send does not get its credentials (IMDSv2) |
 | Somebody changes the pipeline | It can only make roles that stay within a limit it cannot touch, and it cannot change its own. Jenkins has no stored keys, and only its machine may take on the pipeline's role |
+| A poisoned package, or one with a known hole | Versions are locked, npm releases wait seven days and run no install scripts, downloaded tools have to match a checksum. The pipeline looks up every library and the image in Trivy's database and stops at a serious hole that has a fix |
 
 Accepted: whoever has the link to a receipt can read it, as with paper. A till with a manipulated program
 can leave a cash sale out; only counting the goods finds that. Jenkins' machine is as powerful as the
