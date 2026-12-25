@@ -105,7 +105,10 @@ await_receipts() {
 await() {
   local last=$((SECONDS + 300))
   until "$@"; do
-    [ $SECONDS -lt $last ] || return 1
+    if [ $SECONDS -ge $last ]; then
+      say "Gave up after five minutes: $*"
+      return 1
+    fi
     sleep 2
   done
 }
