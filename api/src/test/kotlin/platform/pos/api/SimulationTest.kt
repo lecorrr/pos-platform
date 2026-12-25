@@ -21,11 +21,15 @@ class SimulationTest : ApiTest() {
         val merchant = NewMerchant(TestDatabase.owner).create("Simulated Goods", "Olga Owner", email)
         val plan =
             Plan(stores = 2, tillsPerStore = 2, days = 7, customers = 12, troubles = Troubles.MANY, mistakes = true)
+        // As "make demo" does when somebody starts it again.
+        val again = plan.copy(stores = 1, seed = 2, runName = "13:38:05")
 
         val differences = Office(address).use { office ->
             runBlocking {
                 office.signIn(email, Shop.PASSWORD, merchant.invitationToken)
-                Simulation(office, address, directory, plan, ::println).run()
+                listOf(plan, again).flatMap {
+                    Simulation(office, address, directory.resolve("run ${it.runName}"), it, ::println).run()
+                }
             }
         }
 

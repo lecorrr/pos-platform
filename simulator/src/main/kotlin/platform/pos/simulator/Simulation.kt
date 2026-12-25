@@ -195,7 +195,9 @@ class Simulation(
             }
 
             index == 3 -> {
-                lines += Bank.Payment("ghost ${plan.runName} $day".replace(Regex(" +"), "-"), 42_00, payment.at)
+                // The name of a run may have any characters, a reference only these.
+                val reference = "ghost ${plan.runName} $day".replace(Regex("[^A-Za-z0-9]+"), "-")
+                lines += Bank.Payment(reference, 42_00, payment.at)
                 listOf(Mistake(DiscrepancyKindDto.PAID_WITHOUT_SALE, actualCents = 42_00))
             }
 

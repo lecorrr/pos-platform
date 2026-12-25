@@ -8,7 +8,8 @@ address=http://pos.localhost:4566 email=ada@example.com password=correct-horse-b
 ./gradlew --quiet :simulator:installDist
 
 if [ -f .local/merchant ]; then
-  newcomer=(--name "$(date +%H:%M)")
+  # To the second, because a merchant cannot have two stores of the same name.
+  newcomer=(--name "$(date +%H:%M:%S)")
 else
   link=$(ci/create-merchant.sh local "Corner Coffee" "Ada Byron" "$email")
   newcomer=(--invitation "${link##*/}")
