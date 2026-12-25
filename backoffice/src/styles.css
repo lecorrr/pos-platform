@@ -151,6 +151,16 @@ nav a.active {
   font-size: 0.8rem;
 }
 
+.count {
+  float: right;
+  min-width: 1.6em;
+  padding: 0 0.45em;
+  border: 1px solid currentColor;
+  border-radius: 1em;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .me {
   display: grid;
   gap: 0.5rem;
@@ -620,6 +630,10 @@ td:has(.share) {
 
   .group {
     display: none;
+  }
+
+  .count {
+    float: none;
   }
 
   .me {

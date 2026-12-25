@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { answer, api } from "../api/client";
 import type { DailySales, ProductSales } from "../api/office";
 import { SalesChart } from "../charts/SalesChart";
@@ -8,10 +9,12 @@ import { Page } from "../ui/Page";
 import { Table } from "../ui/Table";
 import { formatCents } from "../values/money";
 import { daysIn, type Period, periodBefore } from "../values/time";
+import { openCountQuery } from "./Discrepancies";
 
 export function Overview() {
   const filters = useFilters();
   const { period, storeId, query } = filters;
+  const openCount = useQuery(openCountQuery).data ?? 0;
   const dailySales = (days: Period) =>
     answer(api.GET("/reports/daily-sales", { params: { query: { ...days, storeId } } }));
   // Both periods come together, and with the period they are about, so that the page never mixes two of them.
@@ -30,6 +33,12 @@ export function Overview() {
   });
   return (
     <Page title="Overview">
+      {openCount > 0 && (
+        <p className="notice">
+          {openCount === 1 ? "One thing does" : `${openCount} things do`} not add up.{" "}
+          <Link to="/discrepancies">Look at the discrepancies</Link>
+        </p>
+      )}
       <Filters filters={filters} />
       <Loaded query={sales}>
         {({ rows, before, period: shown }) => (

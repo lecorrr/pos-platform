@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from "react-router";
 import { answer, api } from "./api/client";
 import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
+import { Discrepancies, openCountQuery } from "./pages/Discrepancies";
 import { InvitationPage } from "./pages/InvitationPage";
 import { Overview } from "./pages/Overview";
 import { Products } from "./pages/Products";
@@ -51,6 +52,7 @@ function Office({ user }: { user: CurrentUser }) {
           <Route path="/promotions" element={<Promotions />} />
           <Route path="/stores" element={<Stores isOwner={isOwner} />} />
           <Route path="/stores/:storeId/taxes" element={<Taxes isOwner={isOwner} />} />
+          <Route path="/discrepancies" element={<Discrepancies />} />
           <Route path="/sales-tax" element={<SalesTax />} />
           <Route path="/users" element={<Users me={user} />} />
           <Route
@@ -69,6 +71,7 @@ function Office({ user }: { user: CurrentUser }) {
 
 function Navigation({ user }: { user: CurrentUser }) {
   const queries = useQueryClient();
+  const openCount = useQuery(openCountQuery).data ?? 0;
   const signOut = useChange(() => answer(api.DELETE("/session")), {
     refreshes: [],
     // Whoever signs in next at this computer finds nothing of the one before. The session itself stays, because the
@@ -89,6 +92,15 @@ function Navigation({ user }: { user: CurrentUser }) {
       <NavLink to="/products">Products</NavLink>
       <NavLink to="/promotions">Promotions</NavLink>
       <span className="group">Accounts</span>
+      <NavLink to="/discrepancies">
+        Discrepancies{" "}
+        {openCount > 0 && (
+          <span className="count">
+            {openCount}
+            <span className="for-readers"> open</span>
+          </span>
+        )}
+      </NavLink>
       <NavLink to="/sales-tax">Sales tax</NavLink>
       <span className="group">People</span>
       {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
