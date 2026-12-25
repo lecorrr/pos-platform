@@ -3,6 +3,7 @@ package platform.pos.functions.operator
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import platform.pos.schema.AfterRestore
 import platform.pos.schema.Migrator
 import platform.pos.schema.NewMerchant
 import javax.sql.DataSource
@@ -19,6 +20,11 @@ sealed interface Command {
     @Serializable
     @SerialName("create-merchant")
     data class CreateMerchant(val name: String, val ownerName: String, val ownerEmail: String) : Command
+
+    /** After a restore from a backup, before the tills come back. */
+    @Serializable
+    @SerialName("after-restore")
+    data object AfterRestore : Command
 }
 
 @Serializable
@@ -31,6 +37,10 @@ sealed interface Answer {
     @Serializable
     @SerialName("merchant-created")
     data class MerchantCreated(val merchantId: String, val invitationToken: String, val expiresAt: String) : Answer
+
+    @Serializable
+    @SerialName("restored")
+    data class Restored(val merchants: Int, val sessionsEnded: Int) : Answer
 }
 
 /** Does what only the owner of the database can do. */
@@ -42,6 +52,8 @@ class Operator(private val owner: DataSource, private val appPassword: () -> Str
             NewMerchant(owner).create(command.name, command.ownerName, command.ownerEmail).let {
                 Answer.MerchantCreated("${it.merchantId}", it.invitationToken, "${it.expiresAt}")
             }
+
+        Command.AfterRestore -> AfterRestore(owner).run().let { Answer.Restored(it.merchants, it.sessionsEnded) }
     }
 
     companion object {

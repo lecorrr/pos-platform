@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import platform.pos.schema.TestDatabase
+import platform.pos.schema.column
+import platform.pos.schema.update
 import java.util.UUID
 
 class OperatorTest {
@@ -28,6 +30,35 @@ class OperatorTest {
     }
 
     @Test
+    fun `after a restore tills load the whole price book and everybody signs in again`() {
+        run("""{"action":"migrate"}""")
+        val merchants = listOf("a@example.com", "b@example.com").map { createMerchant(it).merchantId }
+        database.connection.use {
+            it.update(
+                """
+                INSERT INTO spring_session (primary_id, session_id, creation_time, last_access_time,
+                                            max_inactive_interval, expiry_time)
+                VALUES ('1', '1', 0, 0, 1800, 0)
+                """,
+            )
+        }
+
+        val answer = run("""{"action":"after-restore"}""")
+
+        assertThat(answer).isEqualTo(Answer.Restored(merchants = 2, sessionsEnded = 1))
+        database.connection.use { connection ->
+            for (merchant in merchants) {
+                connection.autoCommit = false
+                connection.update("SELECT set_config('app.merchant_id', ?, true)", merchant)
+                val versions = connection.column(
+                    "SELECT price_book_version || ' ' || price_book_complete_before FROM merchants",
+                )
+                assertThat(versions).describedAs("each sees only itself again").containsExactly("1001 1001")
+            }
+        }
+    }
+
+    @Test
     fun `an e-mail address that signs in already gets no second merchant, and is not in the message`() {
         run("""{"action":"migrate"}""")
         createMerchant("olga@example.com")
@@ -36,6 +67,9 @@ class OperatorTest {
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("Somebody signs in with this e-mail address already")
             .hasNoCause()
+
+        val merchants = (run("""{"action":"after-restore"}""") as Answer.Restored).merchants
+        assertThat(merchants).describedAs("nothing is left behind").isEqualTo(1)
     }
 
     @ParameterizedTest
