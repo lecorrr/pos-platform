@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import platform.pos.register.contract.CashRoundingDto
+import platform.pos.register.contract.RefundDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.ShiftClosedDto
+import platform.pos.register.contract.TenderKindDto
 import java.nio.file.Path
 
 class TillTest {
@@ -134,8 +136,16 @@ class TillTest {
 
     @Test
     fun `a drawer gives only what is in it`() = runBlocking<Unit> {
+        val receipt = till.sell(cart("mug" to 10), PayWith.Card)
+        server.isDown = true
+
+        assertThat(refusal { till.refund(receipt.code, mapOf(1 to 10), PayWith.Cash()) }).contains("only $100.00")
         assertThat(refusal { till.moveCash(-100_01, "to the bank") }).contains("only $100.00")
         assertThat(till.shift?.cashCents).isEqualTo(100_00)
+
+        till.moveCash(50_00, "from the safe")
+        till.refund(receipt.code, mapOf(1 to 10), PayWith.Cash())
+        assertThat(till.shift?.cashCents).isEqualTo(150_00 - 136_09)
     }
 
     @Test
@@ -214,6 +224,30 @@ class TillTest {
 
         // A clear no needs no undoing, but undoing it does no harm either.
         assertThat(refusal { till.sell(cart("mug" to 1), PayWith.Cash(), Loyalty("max", 501)) }).contains("501")
+    }
+
+    @Test
+    fun `refunds without a network, in steps, never more than was sold`() = runBlocking<Unit> {
+        server.isDown = true
+        val receipt = till.sell(cart("tea" to 1, "mug" to 3), PayWith.Cash())
+        clock.now = clock.now.plusSeconds(86_400)
+        restart()
+
+        till.refund(receipt.code, mapOf(2 to 1), PayWith.Cash())
+        val second = till.refund(receipt.code, mapOf(2 to 2), PayWith.Card)
+        assertThat(second.text).contains("REFUND", "2 x The MUG", "visa 4242")
+        assertThat(refusal { till.refund(receipt.code, mapOf(2 to 1), PayWith.Cash()) }).contains("0 of The MUG")
+        assertThat(refusal { till.refund(receipt.code, mapOf(7 to 1), PayWith.Cash()) }).contains("no line 7")
+        assertThat(refusal { till.refund("a".repeat(26), mapOf(1 to 1), PayWith.Cash()) }).contains("No network")
+
+        server.isDown = false
+        till.sync.round()
+        val refunds = server.journal.filter { it.kind == Kinds.REFUND }.map { it.content.read<RefundDto>() }
+        val mugs = server.journal.last { it.kind == Kinds.SALE }.content.read<SaleDto>().lines.last()
+        assertThat(refunds.sumOf { it.netCents } to refunds.sumOf { it.taxCents })
+            .isEqualTo(mugs.netCents to mugs.taxCents)
+        assertThat(refunds.map { it.tenders.single().kind }).containsExactly(TenderKindDto.CASH, TenderKindDto.CARD)
+        assertThat(terminal.payments.values).containsExactly(-refunds.last().run { netCents + taxCents })
     }
 
     @Test

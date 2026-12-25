@@ -7,6 +7,7 @@ import platform.pos.register.contract.MemberDto
 import platform.pos.register.contract.PriceBookChangesDto
 import platform.pos.register.contract.RedemptionDto
 import platform.pos.register.contract.RegisterStateDto
+import platform.pos.register.contract.SoldSaleDto
 import java.io.IOException
 
 /** Nobody answered, or not our server. The till goes on without it and tries again later. */
@@ -29,6 +30,8 @@ interface PosServer {
     suspend fun priceBook(since: Long): PriceBookChangesDto
 
     suspend fun append(entries: List<JournalEntryDto>): JournalReceiptDto
+
+    suspend fun saleByReceipt(receiptToken: String): SoldSaleDto
 
     suspend fun member(phone: String): MemberDto
 

@@ -13,6 +13,7 @@ import platform.pos.register.contract.PromotionKindDto
 import platform.pos.register.contract.RedemptionDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.RegisterStoreDto
+import platform.pos.register.contract.SoldSaleDto
 import platform.pos.register.contract.StoreTaxCategoryDto
 import java.io.IOException
 import java.time.Clock
@@ -52,6 +53,7 @@ class FakeServer : PosServer {
         taxCategories = listOf(StoreTaxCategoryDto("general", 88_750), StoreTaxCategoryDto("groceries", 0)),
     )
     val journal = mutableListOf<JournalEntryDto>()
+    val sales = mutableMapOf<String, SoldSaleDto>()
     val redeemed = mutableMapOf<String, Long>()
     var state = RegisterStateDto(
         merchantId = UUID.randomUUID().toString(),
@@ -110,6 +112,10 @@ class FakeServer : PosServer {
             if (known != null && known != entry) throw Refused(409, "journal-fork", "Entry ${entry.seq} differs")
         }
         JournalReceiptDto(lastSeq(), emptyList())
+    }
+
+    override suspend fun saleByReceipt(receiptToken: String) = call {
+        sales[receiptToken] ?: throw Refused(404, "sale-not-found", "There is no such sale")
     }
 
     override suspend fun member(phone: String) = call { MemberDto(UUID.randomUUID().toString(), "Max", 500) }

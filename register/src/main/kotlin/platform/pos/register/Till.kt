@@ -13,14 +13,19 @@ import kotlinx.serialization.json.jsonObject
 import platform.pos.pricing.CashRounding
 import platform.pos.pricing.PricedCart
 import platform.pos.pricing.Pricing
+import platform.pos.pricing.RefundShare
 import platform.pos.register.contract.CashMovedDto
 import platform.pos.register.contract.MemberDto
 import platform.pos.register.contract.RedemptionCancelledDto
+import platform.pos.register.contract.RefundDto
+import platform.pos.register.contract.RefundLineDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.SaleLineDto
 import platform.pos.register.contract.ShiftClosedDto
 import platform.pos.register.contract.ShiftOpenedDto
+import platform.pos.register.contract.SoldLineDto
+import platform.pos.register.contract.SoldSaleDto
 import platform.pos.register.contract.TenderDto
 import platform.pos.register.contract.TenderKindDto
 import java.io.IOException
@@ -47,7 +52,7 @@ sealed interface PayWith {
 data class Loyalty(val memberId: String, val spendPoints: Long = 0)
 
 /**
- * What a cashier does. It all works without a network, except spending points.
+ * What a cashier does. It all works without a network, except spending points and refunding the sale of another till.
  *
  * Use [open].
  */
@@ -192,6 +197,74 @@ class Till private constructor(
         throw NotPossible("This needs a network. ${failure.message}")
     } catch (refusal: Refused) {
         throw NotPossible(refusal.detail)
+    }
+
+    /** @param quantities how many of which line of the receipt */
+    suspend fun refund(receiptCode: String, quantities: Map<Int, Int>, payWith: PayWith): Receipt = change {
+        val shift = needShift()
+        val sale = findSale(receiptCode)
+        val sold = sale.lines.associateBy { it.lineNo }
+        val lines = quantities.map { (lineNo, quantity) ->
+            val line = sold[lineNo] ?: throw NotPossible("The receipt has no line $lineNo")
+            val left = line.quantity - line.refundedQuantity
+            if (quantity !in 1..left) throw NotPossible("$left of ${line.productName} can be refunded, not $quantity")
+            val share = RefundShare.of(line.netCents, line.taxCents, line.quantity, line.refundedQuantity, quantity)
+            RefundLineDto(lineNo, quantity, share.netCents, share.taxCents)
+        }
+        if (lines.isEmpty()) throw NotPossible("Say which lines to refund")
+        val payment = pay(lines.sumOf { it.netCents + it.taxCents }, payWith, terminal::payBack)
+        payment.tenders.filter { it.card == null }.forEach { shift.requireInDrawer(it.amountCents) }
+        val refund = RefundDto(
+            refundId = newId(),
+            shiftId = shift.shiftId,
+            cashier = shift.cashier,
+            saleId = sale.saleId,
+            lines = lines,
+            netCents = lines.sumOf { it.netCents },
+            taxCents = lines.sumOf { it.taxCents },
+            cashRoundingCents = payment.roundingCents,
+            tenders = payment.tenders,
+            receiptToken = ReceiptPrinter.newCode(random),
+        )
+        val at = write(Kinds.REFUND, refund)
+        printer.print(settings, at, refund, sold.mapValues { it.value.productName })
+    }
+
+    /** At the server, which knows the refunds of all tills. If that does not work, in the journal of this one. */
+    suspend fun findSale(receiptCode: String): SoldSaleDto {
+        // What is still waiting here has to be there first.
+        val problem = when (val status = sync.round()) {
+            is Sync.Status.Offline -> status.reason
+
+            is Sync.Status.NeedsHelp -> status.problem
+
+            is Sync.Status.Online -> try {
+                return server.saleByReceipt(receiptCode)
+            } catch (failure: Unreachable) {
+                failure.message
+            } catch (refusal: Refused) {
+                throw NotPossible(refusal.detail)
+            }
+        }
+        return findSaleHere(receiptCode) ?: throw NotPossible("This till did not make that sale, and: $problem")
+    }
+
+    private fun findSaleHere(receiptCode: String): SoldSaleDto? {
+        val entries = journal.from(journal.firstSeq, Int.MAX_VALUE)
+        val (entry, sale) = entries.asReversed().asSequence()
+            .filter { it.kind == Kinds.SALE }
+            .map { it to it.content.read<SaleDto>() }
+            .firstOrNull { (_, sale) -> sale.receiptToken == receiptCode } ?: return null
+        val refunded = entries.filter { it.kind == Kinds.REFUND }
+            .map { it.content.read<RefundDto>() }
+            .filter { it.saleId == sale.saleId }
+            .flatMap { it.lines }
+            .groupingBy { it.lineNo }.fold(0) { sum, line -> sum + line.quantity }
+        val lines = sale.lines.map {
+            val name = prices.products[it.productId]?.name ?: "Something no longer sold"
+            SoldLineDto(it.lineNo, name, it.quantity, refunded[it.lineNo] ?: 0, it.netCents, it.taxCents)
+        }
+        return SoldSaleDto(sale.saleId, entry.occurredAt, lines)
     }
 
     private class Payment(val tenders: List<TenderDto>, val roundingCents: Long = 0, val changeCents: Long = 0)

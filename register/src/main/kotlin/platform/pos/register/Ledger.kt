@@ -6,6 +6,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import platform.pos.register.contract.CashMovedDto
 import platform.pos.register.contract.JournalEntryDto
 import platform.pos.register.contract.RedemptionCancelledDto
+import platform.pos.register.contract.RefundDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.ShiftOpenedDto
 import platform.pos.register.contract.TenderDto
@@ -14,6 +15,7 @@ import platform.pos.register.contract.TenderKindDto
 /** The kinds of journal entries. */
 object Kinds {
     const val SALE = "SALE"
+    const val REFUND = "REFUND"
     const val SHIFT_OPENED = "SHIFT_OPENED"
     const val CASH_MOVED = "CASH_MOVED"
     const val SHIFT_CLOSED = "SHIFT_CLOSED"
@@ -42,6 +44,10 @@ data class Ledger(val shift: OpenShift? = null, val settled: Set<String> = empty
 
         Kinds.SALE -> entry.content.read<SaleDto>().let {
             Ledger(shift?.plus(it.tenders.cash()), it.tenders.references() + setOfNotNull(it.redemptionId))
+        }
+
+        Kinds.REFUND -> entry.content.read<RefundDto>().let {
+            Ledger(shift?.plus(-it.tenders.cash()), it.tenders.references())
         }
 
         Kinds.REDEMPTION_CANCELLED ->

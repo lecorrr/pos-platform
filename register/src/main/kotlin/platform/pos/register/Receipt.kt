@@ -1,5 +1,6 @@
 package platform.pos.register
 
+import platform.pos.register.contract.RefundDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.TenderDto
@@ -41,6 +42,17 @@ internal class ReceiptPrinter(private val width: Int = 42) {
             if (changeCents > 0) row("Change", changeCents)
         }
         return Receipt(sale.receiptToken, text, changeCents)
+    }
+
+    fun print(shop: RegisterStateDto, at: Instant, refund: RefundDto, names: Map<Int, String>): Receipt {
+        val text = page(shop, at, refund.receiptToken) {
+            appendLine("REFUND")
+            for (line in refund.lines) row("${line.quantity} x ${names.getValue(line.lineNo)}", line.netCents)
+            rule()
+            sums(refund.netCents, refund.taxCents, refund.cashRoundingCents, "Paid back")
+            for (tender in refund.tenders) row(tender.name(), tender.amountCents)
+        }
+        return Receipt(refund.receiptToken, text, changeCents = 0)
     }
 
     private fun page(shop: RegisterStateDto, at: Instant, code: String, content: StringBuilder.() -> Unit) =
