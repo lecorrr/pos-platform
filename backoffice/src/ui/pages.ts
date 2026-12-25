@@ -6,6 +6,7 @@ type ApiPage<Item> = { items: Item[]; next?: string };
 export function usePages<Item, Page extends ApiPage<Item>>(
   queryKey: readonly unknown[],
   fetchPage: (after: string | undefined) => Promise<Page>,
+  options: { asksAgain?: (item: Item) => boolean } = {},
 ) {
   return useInfiniteQuery({
     queryKey,
@@ -13,5 +14,7 @@ export function usePages<Item, Page extends ApiPage<Item>>(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next,
     placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) => page.items.some((item) => options.asksAgain?.(item))) ? 2_000 : false,
   });
 }

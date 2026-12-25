@@ -299,6 +299,10 @@ select {
   background: var(--surface);
 }
 
+input[type="file"] {
+  padding: 0.35rem;
+}
+
 form {
   margin-bottom: 1.25rem;
 }
