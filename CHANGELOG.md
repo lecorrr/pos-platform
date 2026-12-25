@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.2
+
+What the first run on another machine brought up, and two more mistakes that came to light on the way.
+
+- The platform no longer claims the addresses 172.30.7.x. Another project had them there already, so Docker could not
+  create the network, and neither `make check` nor `make up` got anywhere. Now Docker picks a range that is free.
+- `make check` fails if somebody fixes a range again.
+- A request that is too large now always gets its answer, 413. The server used to hang up while the rest was still
+  arriving, and the sender only saw a broken connection. A till never sends that much. The test for it failed about once
+  in a hundred runs, which is how it came to light.
+- `make demo` works as often as you like. The second time it used to stop at a settlement file: it named a made-up
+  payment after the time of day, and the server rightly takes no reference with a colon.
+
+A platform of an older version that is still running has to stop first, with `make down`.
+
 ## 0.1.1
 
 What the first real `make down` brought up. Until then it had only been a dry run.
