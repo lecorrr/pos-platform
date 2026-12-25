@@ -174,5 +174,12 @@ class TestTill(val api: TestHttp.Till, val registerId: String) {
     }
 }
 
+/** The reference of the card payment in a sale or refund. */
+val Entry.processorRef: String
+    get() {
+        val tender = (content["tenders"] as List<*>).single() as Map<*, *>
+        return (tender["card"] as Map<*, *>)["processorRef"] as String
+    }
+
 /** What the customer paid, or got back. */
 val Entry.totalCents: Long get() = content["netCents"] as Long + content["taxCents"] as Long

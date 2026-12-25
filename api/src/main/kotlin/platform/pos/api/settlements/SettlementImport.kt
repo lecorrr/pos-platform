@@ -21,6 +21,7 @@ class SettlementImport(
     private val db: JdbcClient,
     private val transactions: MerchantTransactions,
     private val lock: MerchantLock,
+    private val reconciliation: Reconciliation,
     private val s3: S3Client,
     private val json: JsonMapper,
 ) {
@@ -114,6 +115,7 @@ class SettlementImport(
             "fee" to file.payments.sumOf { it.feeCents },
             "settlement" to settlementId,
         ).update()
+        reconciliation.settled(merchantId, refs)
     }
 
     private fun reject(settlementId: UUID, reason: String) {

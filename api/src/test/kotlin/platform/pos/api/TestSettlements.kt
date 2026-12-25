@@ -13,6 +13,10 @@ private val client = HttpClient.newHttpClient()
 /** A line of a settlement file. */
 fun settled(ref: String, cents: Long, day: String) = "$ref,$day,${BigDecimal.valueOf(cents, 2)},0.30"
 
+/** The lines for payments that are paid out as the tills recorded them. */
+fun paidOut(day: String, vararg payments: Entry) =
+    payments.map { settled(it.processorRef, if (it.kind == "REFUND") -it.totalCents else it.totalCents, day) }
+
 /** Sends a file the real way and waits until the server has read it. */
 fun Shop.upload(lines: List<String>, name: String = "payout.csv"): JsonNode {
     val content = (listOf("processor_ref,settled_on,amount,fee") + lines).joinToString("\n")
