@@ -1,0 +1,125 @@
+package platform.pos.api.platform
+
+import jakarta.validation.ConstraintViolationException
+import org.slf4j.LoggerFactory
+import org.springframework.dao.NonTransientDataAccessResourceException
+import org.springframework.dao.RecoverableDataAccessException
+import org.springframework.dao.TransientDataAccessException
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
+import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.transaction.TransactionException
+import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.WebRequest
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
+
+/**
+ * An answer other than success, as RFC 9457 problem details. The code is for programs and never changes; the detail is
+ * for people.
+ */
+class ApiProblem(
+    val status: HttpStatus,
+    val code: String,
+    detail: String,
+    val properties: Map<String, Any> = emptyMap(),
+) : RuntimeException(detail) {
+    companion object {
+        fun badRequest(detail: String) = ApiProblem(HttpStatus.BAD_REQUEST, "bad-request", detail)
+
+        /** Also for things of another merchant, so that nobody can find out which ids exist. */
+        fun notFound(what: String) = ApiProblem(HttpStatus.NOT_FOUND, "not-found", "There is no such $what")
+
+        fun conflict(code: String, detail: String, properties: Map<String, Any> = emptyMap()) =
+            ApiProblem(HttpStatus.CONFLICT, code, detail, properties)
+    }
+}
+
+fun problemOf(
+    status: HttpStatusCode,
+    code: String,
+    detail: String,
+    properties: Map<String, Any> = emptyMap(),
+): ProblemDetail = ProblemDetail.forStatusAndDetail(status, detail).apply {
+    setProperty("code", code)
+    properties.forEach(::setProperty)
+}
+
+/** The database is away, or two transactions got in each other's way. Trying again is the right answer to both. */
+fun isTransientDatabaseFailure(failure: Exception): Boolean =
+    failure is TransientDataAccessException || failure is RecoverableDataAccessException ||
+        failure is NonTransientDataAccessResourceException || failure is TransactionException
+
+@RestControllerAdvice
+class ProblemHandler : ResponseEntityExceptionHandler() {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    @ExceptionHandler
+    fun handle(problem: ApiProblem): ProblemDetail =
+        problemOf(problem.status, problem.code, problem.message.orEmpty(), problem.properties)
+
+    /** Parameters that break the contract. */
+    @ExceptionHandler
+    fun handle(violations: ConstraintViolationException): ProblemDetail = problemOf(
+        HttpStatus.BAD_REQUEST,
+        "bad-request",
+        violations.constraintViolations.joinToString("; ") { "${it.propertyPath.last().name}: ${it.message}" },
+    )
+
+    @ExceptionHandler
+    fun handle(failure: Exception): ResponseEntity<ProblemDetail> {
+        if (isTransientDatabaseFailure(failure)) {
+            log.warn("Transient database failure: {}", failure.message)
+            return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(problemOf(HttpStatus.SERVICE_UNAVAILABLE, "try-again", "Please try again in a few seconds"))
+        }
+        log.error("Request failed", failure)
+        val problem =
+            problemOf(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "Something went wrong here. It was logged")
+        return ResponseEntity.internalServerError().body(problem)
+    }
+
+    override fun handleMethodArgumentNotValid(
+        ex: MethodArgumentNotValidException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? =
+        answer(status, ex.bindingResult.fieldErrors.joinToString("; ") { "${it.field}: ${it.defaultMessage}" })
+
+    override fun handleHttpMessageNotReadable(
+        ex: HttpMessageNotReadableException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? = answer(status, "The body is not what the contract describes")
+
+    private fun answer(status: HttpStatusCode, detail: String): ResponseEntity<Any> =
+        ResponseEntity.status(status).body(problemOf(status, "bad-request", detail))
+
+    /** What Spring itself answers, such as 405 or 415, gets a code too. */
+    override fun createResponseEntity(
+        body: Any?,
+        headers: HttpHeaders,
+        statusCode: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        if (body is ProblemDetail && body.properties?.containsKey("code") != true) {
+            body.setProperty(
+                "code",
+                HttpStatus
+                    .resolve(statusCode.value())
+                    ?.name
+                    ?.lowercase()
+                    ?.replace('_', '-') ?: "error",
+            )
+        }
+        return super.createResponseEntity(body, headers, statusCode, request)
+    }
+}
