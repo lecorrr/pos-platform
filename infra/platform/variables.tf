@@ -10,7 +10,7 @@ variable "environment" {
 
 variable "release" {
   type        = string
-  description = "What to run: the version that the pipeline has put into this account"
+  description = "What to run: the version that ci/publish.sh has put into this account"
 
   validation {
     condition     = can(regex("^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$", var.release))

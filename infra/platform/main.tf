@@ -16,7 +16,7 @@ locals {
   office_address   = local.https ? "https://${local.hosts.office}" : "http://${local.hosts.office}:4566"
   receipts_address = local.https ? "https://${local.hosts.receipts}" : "http://${local.hosts.receipts}:4566"
 
-  # What the pipeline has put into the account, see infra/account.
+  # What the pipeline has put into the account, see infra/account and ci/publish.sh.
   code = {
     bucket = data.aws_s3_bucket.releases.bucket
     prefix = "releases/${var.release}"

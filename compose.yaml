@@ -16,6 +16,7 @@ services:
       # Read only: nothing in here writes to your working copy.
       - .:/work:ro
       - terraform:/terraform
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   terraform:
