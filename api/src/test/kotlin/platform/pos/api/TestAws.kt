@@ -7,9 +7,14 @@ import platform.pos.shared.ReceiptMessage
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.Event
 import software.amazon.awssdk.services.sqs.SqsClient
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName.QUEUE_ARN
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
@@ -17,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** One AWS emulator for all tests of this module. */
 object TestAws {
     const val RECEIPTS_QUEUE = "receipts"
+    const val SETTLEMENTS_QUEUE = "settlements"
     const val SETTLEMENTS_BUCKET = "settlements"
 
     private val container =
@@ -38,10 +44,21 @@ object TestAws {
 
     init {
         sqs.createQueue { it.queueName(RECEIPTS_QUEUE) }
+        sqs.createQueue { it.queueName(SETTLEMENTS_QUEUE) }
         s3.createBucket { it.bucket(SETTLEMENTS_BUCKET) }
+        // As in infra/: S3 reports every new object to the queue.
+        val queueArn = sqs.getQueueAttributes { it.queueUrl(queueUrl(SETTLEMENTS_QUEUE)).attributeNames(QUEUE_ARN) }
+            .attributes().getValue(QUEUE_ARN)
+        s3.putBucketNotificationConfiguration { request ->
+            request.bucket(SETTLEMENTS_BUCKET).notificationConfiguration { configuration ->
+                configuration.queueConfigurations({ it.queueArn(queueArn).events(Event.S3_OBJECT_CREATED) })
+            }
+        }
     }
 
     fun queueUrl(name: String): String = sqs.getQueueUrl { it.queueName(name) }.queueUrl()
+
+    fun content(text: String): RequestBody = RequestBody.fromString(text)
 
     private val receipts = ConcurrentHashMap<String, ReceiptMessage>()
 
@@ -58,6 +75,13 @@ object TestAws {
             sqs.deleteMessage { it.queueUrl(queueUrl(queue)).receiptHandle(taken.receiptHandle()) }
         }
         return messages.map { it.body() }
+    }
+
+    /** Messages in the queue, taken by a listener or not. */
+    fun waiting(queue: String): Int {
+        val counts = listOf(APPROXIMATE_NUMBER_OF_MESSAGES, APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE)
+        return sqs.getQueueAttributes { it.queueUrl(queueUrl(queue)).attributeNames(counts) }
+            .attributes().values.sumOf { it.toInt() }
     }
 
     /** Waits until there is something, for work that happens in the background. */

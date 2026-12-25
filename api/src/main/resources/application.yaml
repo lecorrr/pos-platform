@@ -37,6 +37,10 @@ spring:
       sqs:
         # Terraform makes the queues. A missing one is a mistake, not something to create on the side.
         queue-not-found-strategy: fail
+        listener:
+          max-concurrent-messages: 2
+          max-messages-per-poll: 2
+          poll-timeout: 20s
 
 server:
   port: 8080
@@ -98,3 +102,4 @@ pos:
     address: ${POS_RECEIPTS_ADDRESS}
   settlements:
     bucket: ${POS_SETTLEMENTS_BUCKET}
+    queue: ${POS_SETTLEMENTS_QUEUE}

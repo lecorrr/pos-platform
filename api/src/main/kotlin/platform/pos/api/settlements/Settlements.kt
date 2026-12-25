@@ -24,12 +24,21 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import java.time.Duration
 import java.util.UUID
 
+/** @param queue where S3 reports new files */
 @ConfigurationProperties("pos.settlements")
-data class SettlementProperties(val bucket: String)
+data class SettlementProperties(val bucket: String, val queue: String)
 
-/** Where a file lies in the bucket. */
+/** Where a file lies in the bucket. The import learns from the key alone whose file it is. */
 object SettlementKey {
     fun of(merchantId: UUID, settlementId: UUID) = "settlements/$merchantId/$settlementId.csv"
+
+    fun parse(key: String): Pair<UUID, UUID>? {
+        val (merchant, settlement) = KEY.matchEntire(key)?.destructured ?: return null
+        return UUID.fromString(merchant) to UUID.fromString(settlement)
+    }
+
+    private const val ID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+    private val KEY = Regex("settlements/$ID/$ID\\.csv")
 }
 
 /** The settlement files of a merchant. */
