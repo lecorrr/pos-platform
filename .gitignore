@@ -1,0 +1,13 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+*.log
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Gradle writes it together with the lock files of the modules, and there is nothing in it.
+settings-gradle.lockfile
