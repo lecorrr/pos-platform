@@ -6,6 +6,13 @@ locals {
   # The emulator speaks plain HTTP.
   https = var.emulator == null
 
+  hosts = {
+    office   = var.host
+    receipts = "receipts.${var.host}"
+    # Only on the certificate of the load balancer, and in no DNS.
+    api = "api.${var.host}"
+  }
+
   # What the pipeline has put into the account, see infra/account.
   code = {
     bucket = data.aws_s3_bucket.releases.bucket

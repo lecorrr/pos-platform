@@ -18,6 +18,16 @@ variable "release" {
   }
 }
 
+variable "host" {
+  type        = string
+  description = "Where the back office and the API are, such as pos.example.com. Receipts are on receipts.pos.example.com"
+}
+
+variable "zone" {
+  type        = string
+  description = "The hosted zone that has the host"
+}
+
 variable "architecture" {
   type        = string
   default     = "arm64"

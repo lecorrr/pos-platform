@@ -1,5 +1,7 @@
 account     = "222222222222"
 environment = "staging"
+host        = "pos.staging.example.com"
+zone        = "staging.example.com"
 
 database     = { instance_class = "db.t4g.micro", multi_az = false }
 nat_gateways = 1

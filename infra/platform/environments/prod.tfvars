@@ -1,5 +1,7 @@
 account     = "333333333333"
 environment = "prod"
+host        = "pos.example.com"
+zone        = "example.com"
 
 # Two of everything that a shop would miss.
 database = { instance_class = "db.t4g.medium", multi_az = true }
