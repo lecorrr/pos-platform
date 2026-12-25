@@ -188,6 +188,8 @@ of the database (Prometheus: `ReceiptsAreStuck`).
      --query 'EventSourceMappings[].[State,LastProcessingResult]'
    ```
 
+   If it runs and the queue gets shorter, there was just a lot to do. If it does not get shorter, allow more of them at
+   a time: `maximum_concurrency` in `infra/modules/receipts`.
 3. **In the queue of the settlements**, the API reads it itself. Usually it is the database.
 
 ## Entries in quarantine

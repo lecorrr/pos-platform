@@ -11,7 +11,8 @@
 #   queue, messages    the address of a queue, and how much is in it
 #   receipts_wanted    the receipts that this run should have made
 #   receipts_there     those of them that can be looked at
-#   is_quiet           whether no receipt is waiting to be made
+#   receipts_waiting   how many receipts have still to be made
+#   await_receipts     waits for the last one, as long as they get fewer
 #   await              waits until a command succeeds, but not for ever
 #   end_run            stops what was started for this run, and waits until nothing of it is left
 
@@ -69,7 +70,35 @@ receipts_there() {
     | sed 's#.* receipts/##' | sort
 }
 
-is_quiet() { [ "$(psql --dbname pos --command "SELECT count(*) FROM outbox")" = 0 ] && [ "$(messages receipts)" = 0 ]; }
+# First the outbox and then the queue: one that moves on in between counts twice. The other way round it would be
+# missed.
+receipts_waiting() {
+  local unsent unmade
+  unsent=$(psql --dbname pos --command "SELECT count(*) FROM outbox")
+  unmade=$(messages receipts)
+  [ -n "$unsent" ] && [ -n "$unmade" ] && echo $((unsent + unmade))
+}
+
+# How long that takes says nothing. A fast machine sells more and has more of them to make, and the emulator gets slower
+# the longer its queue is. So it only gives up when none has been made for more than three minutes: after three, a
+# message that went wrong is tried again.
+await_receipts() {
+  local left fewest='' fewer=$SECONDS told=$SECONDS
+  until left=$(receipts_waiting) && [ "$left" = 0 ]; do
+    if [ -n "$left" ] && [ "$left" -lt "${fewest:-$((left + 1))}" ]; then
+      fewest=$left fewer=$SECONDS
+    fi
+    if [ $((SECONDS - fewer)) -ge 200 ]; then
+      say "Gave up: ${fewest:-an unknown number of} receipts have still to be made, and for three minutes none was"
+      return 1
+    fi
+    if [ $((SECONDS - told)) -ge 30 ]; then
+      say "${fewest:-An unknown number of} receipts have still to be made"
+      told=$SECONDS
+    fi
+    sleep 2
+  done
+}
 
 # Gives up after five minutes.
 #   await <command...>

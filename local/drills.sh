@@ -87,7 +87,7 @@ drill_receipts() {
   say "The function may not write its pages any more"
   sell receipts 25
   wait "$shops" || true
-  await is_quiet
+  await no_receipt_waits
   given_up=$(messages receipts-failed)
   say "$given_up messages were given up after five attempts, and $(($(receipts_there | wc -l) - before)) pages are there"
 
@@ -96,6 +96,8 @@ drill_receipts() {
   await every_receipt_is_there
   say "All $(($(receipts_there | wc -l) - before)) pages are there"
 }
+
+no_receipt_waits() { [ "$(receipts_waiting)" = 0 ]; }
 
 every_receipt_is_there() {
   local wanted

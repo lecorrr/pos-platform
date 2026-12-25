@@ -231,7 +231,7 @@ look_at_instances() {
 #   look_at_receipts <part>
 look_at_receipts() {
   local closed=$SECONDS wanted missing lost
-  await is_quiet || true
+  await_receipts || true
   closed=$((SECONDS - closed))
   receipts_wanted > "$logs/receipts.wanted"
   receipts_there > "$logs/receipts.there"

@@ -999,7 +999,7 @@
       "id": 14,
       "type": "timeseries",
       "title": "Oldest receipt waiting",
-      "description": "It rings at five minutes, the line.",
+      "description": "In the outbox. The queue behind it is in CloudWatch. It rings at five minutes, the line.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

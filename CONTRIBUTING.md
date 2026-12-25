@@ -59,3 +59,5 @@ Tests start their own PostgreSQL and AWS emulator in Docker. Nothing needs to ru
   [docs/performance.md](docs/performance.md).
 - `*.localhost` always means the browser's own machine to Chromium.
 - The emulator keeps its account in memory. After it has stopped, `make down` and `make up`.
+- The emulator makes about 150 receipts a second, and fewer the longer its queue is. Right after a stress test that was
+  stopped halfway, `make e2e` waits for its receipt in vain.
