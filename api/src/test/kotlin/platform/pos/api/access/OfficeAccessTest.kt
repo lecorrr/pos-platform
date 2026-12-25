@@ -6,7 +6,9 @@ import org.junit.jupiter.api.parallel.ResourceLock
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.Shop.Companion.PASSWORD
+import platform.pos.api.TestClock
 import java.net.URI
+import java.time.Duration
 
 @ResourceLock("clock")
 class OfficeAccessTest : ApiTest() {
@@ -62,6 +64,14 @@ class OfficeAccessTest : ApiTest() {
         assertThat(shop.owner.delete("/session").status).isEqualTo(204)
 
         assertThat(copy.get("/session").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `a session ends after twelve hours, however busy it was`() {
+        val shop = Shop(http)
+
+        TestClock.later(Duration.ofHours(11)) { assertThat(shop.owner.get("/session").status).isEqualTo(200) }
+        TestClock.later(Duration.ofHours(13)) { assertThat(shop.owner.get("/session").status).isEqualTo(401) }
     }
 
     private fun sessionCookie(shop: Shop) = shop.owner.cookies.cookieStore.cookies

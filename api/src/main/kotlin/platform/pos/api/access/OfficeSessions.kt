@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -20,6 +23,7 @@ class OfficeSessions(
     private val transactions: MerchantTransactions,
     private val db: JdbcClient,
     private val sessions: FindByIndexNameSessionRepository<out Session>,
+    private val clock: Clock,
 ) {
     fun start(request: HttpServletRequest, merchantId: UUID, userId: UUID) {
         // A new id, so that a session somebody planted in the browser before is worth nothing.
@@ -35,6 +39,10 @@ class OfficeSessions(
         val merchantId = (session.getAttribute(MERCHANT) as? String)?.let(UUID::fromString) ?: return null
         val userId = UUID.fromString(session.getAttribute(PRINCIPAL_NAME_INDEX_NAME) as String)
 
+        if (Instant.ofEpochMilli(session.creationTime).plus(MAX_AGE).isBefore(clock.instant())) {
+            session.invalidate()
+            return null
+        }
         return transactions.read(merchantId) {
             db.sql(
                 "SELECT merchant_id, user_id, role FROM users WHERE user_id = :user AND removed_at IS NULL",
@@ -49,5 +57,8 @@ class OfficeSessions(
 
     private companion object {
         const val MERCHANT = "merchantId"
+
+        /** Even a session in constant use ends after a working day. */
+        val MAX_AGE: Duration = Duration.ofHours(12)
     }
 }
