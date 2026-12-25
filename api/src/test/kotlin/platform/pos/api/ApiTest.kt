@@ -1,16 +1,30 @@
 package platform.pos.api
 
+import org.junit.jupiter.api.parallel.ResourceAccessMode
+import org.junit.jupiter.api.parallel.ResourceLock
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalManagementPort
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import platform.pos.schema.TestDatabase
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
- * The whole application on a real port, with a real PostgreSQL. All tests share one application.
+ * The whole application on a real port, with a real PostgreSQL. All tests share one application, and each uses its own
+ * merchants, so the classes run side by side. What they do share is the clock: a class that moves it runs alone.
  */
+@ResourceLock("clock", mode = ResourceAccessMode.READ)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(ApiTest.TestBeans::class)
 abstract class ApiTest {
     @LocalServerPort
     private var port: Int = 0
@@ -25,6 +39,13 @@ abstract class ApiTest {
     /** Health and metrics. */
     protected val management: TestHttp by lazy { TestHttp("http://localhost:$managementPort") }
 
+    @TestConfiguration(proxyBeanMethods = false)
+    class TestBeans {
+        @Bean
+        @Primary
+        fun testClock(): TestClock = TestClock
+    }
+
     companion object {
         @JvmStatic
         @DynamicPropertySource
@@ -37,4 +58,25 @@ abstract class ApiTest {
             ).forEach { (name, value) -> registry.add(name) { value } }
         }
     }
+}
+
+/** Runs at the real speed, but a test can move it forward, if it takes the clock with `@ResourceLock("clock")`. */
+object TestClock : Clock() {
+    @Volatile
+    private var offset: Duration = Duration.ZERO
+
+    fun <T> later(by: Duration, work: () -> T): T {
+        offset = by
+        return try {
+            work()
+        } finally {
+            offset = Duration.ZERO
+        }
+    }
+
+    override fun instant(): Instant = Instant.now().plus(offset)
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = throw UnsupportedOperationException()
 }

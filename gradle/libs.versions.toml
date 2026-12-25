@@ -8,6 +8,7 @@ errorprone = "2.54.0"
 nullaway = "0.14.4"
 jspecify = "1.0.1"
 jqwik = "1.10.2"
+archunit = "1.5.1"
 ktlint = "1.8.0"
 palantirJavaFormat = "2.103.0"
 pitest = "1.31.1"
@@ -42,6 +43,7 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj = { module = "org.assertj:assertj-core" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+archunit = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 
 # Plugins that the convention scripts in build-logic apply
 plugin-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

@@ -16,6 +16,7 @@ dependencies {
     testImplementation(testFixtures(project(":schema")))
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.security.test)
+    testImplementation(libs.archunit)
 }
 
 springBoot {
