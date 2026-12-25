@@ -21,6 +21,7 @@ import platform.pos.pricing.Promotion.PercentOff;
 
 /** What has to hold for any cart, not only for the ones we thought of. */
 class PricingProperties {
+
     private static final Map<String, Integer> RATES = Map.of("general", 88_750, "grocery", 10_000, "exempt", 0);
 
     @Property
@@ -95,6 +96,15 @@ class PricingProperties {
 
         assertThat(net).isEqualTo(netCents);
         assertThat(tax).isEqualTo(taxCents);
+    }
+
+    @Property
+    void cashIsRoundedToTheNearestNickel(@ForAll @LongRange(min = 0, max = 10_000_000) long cents) {
+        long adjustment = CashRounding.NEAREST_NICKEL.adjustmentCents(cents);
+
+        assertThat((cents + adjustment) % 5).isZero();
+        assertThat(adjustment).isBetween(-2L, 2L);
+        assertThat(CashRounding.NONE.adjustmentCents(cents)).isZero();
     }
 
     @Provide
