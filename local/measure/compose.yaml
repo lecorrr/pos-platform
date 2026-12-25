@@ -15,6 +15,8 @@ services:
       - postgres
       - --shared-buffers=1GB
       - --effective-cache-size=2GB
+      # As in infra/modules/database.
+      - --random-page-cost=1.1
       - --max-wal-size=4GB
       # Writes the plan of every statement to the log, once it is told to. That cannot be set here as well, because what
       # is on the command line cannot be changed later.

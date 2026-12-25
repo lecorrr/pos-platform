@@ -91,6 +91,14 @@ resource "aws_db_parameter_group" "this" {
     value = "0"
   }
 
+  # What it costs to read a page from somewhere else on the disk, compared with the next one. The default of 4 is meant
+  # for disks that turn. With it a monthly report reads whole tables and takes ten times as long, see
+  # docs/performance.md.
+  parameter {
+    name  = "random_page_cost"
+    value = "1.1"
+  }
+
   # A transaction that was forgotten holds its locks for a minute at most.
   parameter {
     name  = "idle_in_transaction_session_timeout"

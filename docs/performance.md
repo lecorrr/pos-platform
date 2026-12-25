@@ -84,3 +84,14 @@ holds for all of them: a plan that knows the numbers is a surprise less often, a
 into memory.
 
 `ReportsTest` opens each report 20 times and asks PostgreSQL which kind of plan it used.
+
+### Two settings and two queries
+
+| Change | Before | After |
+|---|---:|---:|
+| `random_page_cost = 1.1`, as fits an SSD. The default of 4 is for spinning disks, and made PostgreSQL read whole tables for a month. Products of a month: | 837 ms | 90 ms |
+| What is taxable and what is exempt, in one query instead of two. A year: | 1,849 ms | 1,027 ms |
+| The comparison with the settlement files, as two questions instead of one with an OR in it. A sale in a batch: | 11 ms | 8 ms |
+| A refund takes the merchant's lock in a transaction of its own, and not for the 200 entries it came with. Tills that hand over three days at once, 99 %: | 2,550 ms | 1,000 to 2,010 ms |
+
+The first two are times inside PostgreSQL.
