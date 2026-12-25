@@ -37,6 +37,42 @@ class SalesTest : ApiTest() {
             .isEqualTo("$RECEIPTS_ADDRESS/${shop.merchantId}/${sale["receiptToken"]}")
     }
 
+    @Test
+    fun `a sale from an old price book is right by that price book`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val offline = shop.till().loadPrices()
+        shop.product("Mug", 1500)
+        shop.taxes("New York State" to 40_000)
+
+        offline.hand(offline.sale(mug to 1))
+
+        assertThat(shop.discrepancies()).isEmpty()
+    }
+
+    @Test
+    fun `another price than in the price book is stored and reported`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val sale = till.sale(mug to 1)
+        val line = (sale["lines"] as List<*>).single() as Map<*, *>
+        val cheaper = sale.with(
+            "lines" to listOf(line + mapOf("unitPriceCents" to 900, "netCents" to 900)),
+            "netCents" to 900,
+            "tenders" to listOf(TestTill.tender(989)),
+        )
+
+        till.hand(cheaper)
+
+        val found = shop.discrepancies().single()
+        assertThat(found["kind"].asString()).isEqualTo("PRICE_DIFFERS")
+        assertThat(found["detail"].asString()).endsWith("has another price for Mug")
+        assertThat(found["expectedCents"].asLong()).isEqualTo(1089)
+        assertThat(found["actualCents"].asLong()).isEqualTo(989)
+        assertThat(shop.owner.get("/sales/${sale["saleId"]}")["summary"]["totalCents"].asLong()).isEqualTo(989)
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("contradictions")
     fun `a sale whose own numbers disagree goes into quarantine`(
