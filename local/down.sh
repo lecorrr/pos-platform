@@ -10,25 +10,36 @@ mode=${1:-}
 [[ $mode == "" || $mode == --dry-run ]] || { echo "Usage: local/down.sh [--dry-run]" >&2; exit 2; }
 run() { if [[ $mode == --dry-run ]]; then echo "$*"; else "$@"; fi; }
 
+# What Compose has made for one of the three. By its label, because half of it may be gone already.
+ours() {
+  local project
+  for project in pos pos-measure pos-jenkins; do
+    docker "$@" --filter "label=com.docker.compose.project=$project"
+  done
+}
+
 # The emulator first, or it starts its functions and its database again. They are containers that Compose does not know.
 run docker compose stop aws
-mapfile -t containers < <(docker ps --all --quiet --filter network=pos --filter label=ministack)
-[ ${#containers[@]} -eq 0 ] || run docker rm --force --volumes "${containers[@]}"
-run docker compose --profile '*' down --remove-orphans
-run docker compose --file local/measure/compose.yaml --profile '*' down --volumes --remove-orphans
-# By its label, because its file asks for settings that only local/jenkins.sh knows.
-mapfile -t containers < <(docker ps --all --quiet --filter label=com.docker.compose.project=pos-jenkins)
-if [ ${#containers[@]} -gt 0 ]; then
-  run docker rm --force --volumes "${containers[@]}"
-  run docker network rm pos-jenkins_default
-fi
-
-# Those of Compose, except the one with what the tools have downloaded: Terraform's provider for AWS alone is 700 MB.
-# And the one of the database, which the emulator has made.
-mapfile -t volumes < <(
-  docker volume ls --quiet --filter label=com.docker.compose.project=pos | grep --invert-match terraform
-  docker volume ls --quiet --filter name=instance-pos-local-data
+mapfile -t containers < <(
+  ours ps --all --format '{{.Names}}'
+  docker ps --all --format '{{.Names}}' --filter network=pos --filter label=ministack
 )
+
+# With those that have no name, which "docker rm --volumes" leaves behind once Compose has replaced their container: a
+# year of sales in local/measure is almost 5 GB. But not what the tools have downloaded: Terraform's provider for AWS
+# alone is 700 MB.
+mapfile -t volumes < <(
+  {
+    ours volume ls --quiet
+    docker volume ls --quiet --filter name=instance-pos-local-data
+    [ ${#containers[@]} -eq 0 ] || docker inspect "${containers[@]}" \
+      --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}'
+  } | sort --unique | grep --invert-match --line-regexp --extended-regexp 'pos_terraform|'
+)
+mapfile -t networks < <(ours network ls --format '{{.Name}}')
+
+[ ${#containers[@]} -eq 0 ] || run docker rm --force "${containers[@]}"
+[ ${#networks[@]} -eq 0 ] || run docker network rm "${networks[@]}"
 [ ${#volumes[@]} -eq 0 ] || run docker volume rm "${volumes[@]}"
 run rm -rf .local
 
