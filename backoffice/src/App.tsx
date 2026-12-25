@@ -1,0 +1,78 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { NavLink, Route, Routes } from "react-router";
+import { answer, api } from "./api/client";
+import type { CurrentUser } from "./api/office";
+import { sessionQuery } from "./api/queries";
+import { SignIn } from "./pages/SignIn";
+import { useChange } from "./ui/Form";
+import { Loaded } from "./ui/Loaded";
+import { Page } from "./ui/Page";
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="*" element={<SignedIn />} />
+    </Routes>
+  );
+}
+
+function SignedIn() {
+  const session = useQuery(sessionQuery);
+  return <Loaded query={session}>{(user) => (user ? <Office user={user} /> : <SignIn />)}</Loaded>;
+}
+
+function Office({ user }: { user: CurrentUser }) {
+  return (
+    <div className="office">
+      <a className="skip" href="#content">
+        Skip to the content
+      </a>
+      <Navigation user={user} />
+      <main id="content">
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Page title={`Hello, ${user.name}`}>
+                <p>You are signed in to the back office of {user.merchantName}.</p>
+              </Page>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <Page title="No such page">
+                <p>This address leads nowhere. The menu has everything there is.</p>
+              </Page>
+            }
+          />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+function Navigation({ user }: { user: CurrentUser }) {
+  const queries = useQueryClient();
+  const signOut = useChange(() => answer(api.DELETE("/session")), {
+    refreshes: [],
+    // Whoever signs in next at this computer finds nothing of the one before. The session itself stays, because the
+    // frame around this page waits for it to change.
+    done: () => {
+      queries.setQueryData(sessionQuery.queryKey, null);
+      queries.removeQueries({ predicate: ({ queryKey }) => queryKey !== sessionQuery.queryKey });
+    },
+  });
+  return (
+    <nav aria-label="Main">
+      <strong className="merchant">{user.merchantName}</strong>
+      <NavLink to="/">Home</NavLink>
+      <div className="me">
+        <span>{user.name}</span>
+        <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}>
+          Sign out
+        </button>
+      </div>
+    </nav>
+  );
+}

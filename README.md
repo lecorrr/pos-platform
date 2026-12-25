@@ -16,4 +16,4 @@ How it is put together, and why, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 ci/check.sh
 ```
 
-It needs Java 21 and Docker: the tests start their own PostgreSQL. GitHub runs the same script for every commit.
+It needs Java 21, Node 22.22 or newer, and Docker: the tests start their own PostgreSQL. GitHub runs the same script for every commit.

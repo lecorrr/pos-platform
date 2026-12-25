@@ -1,0 +1,270 @@
+/* Blue is for data only: charts and shares. Everything that can be pressed is ink. A state has its colour and a sign. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --ink: light-dark(#191919, #efefef);
+  --quiet: light-dark(#666666, #9c9c9c);
+  --line: light-dark(#e7e7e7, #303030);
+  --axis: light-dark(#c2c2c2, #474747);
+  --data: light-dark(#257de0, #338ced);
+  --good: light-dark(#006c10, #53c556);
+  --warning: light-dark(#8a5a00, #fbb315);
+  --bad: light-dark(#b3261e, #ff8a80);
+  --radius: 6px;
+  font:
+    15px / 1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+/* It has the focus only to be read aloud. Nothing can be done with it. */
+h1:focus-visible {
+  outline: none;
+}
+
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+p {
+  max-width: 44rem;
+  margin: 0.5rem 0 1rem;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--data);
+  outline-offset: 2px;
+}
+
+.quiet,
+small {
+  color: var(--quiet);
+  font-size: 0.87rem;
+}
+
+.for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The frame */
+
+.office {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  top: -4rem;
+  left: 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+}
+
+.skip:focus {
+  top: 1rem;
+  z-index: 2;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 1.5rem 0.75rem;
+  border-right: 1px solid var(--line);
+}
+
+nav > * {
+  padding: 0.35rem 0.75rem;
+}
+
+nav a {
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+nav a:hover {
+  background: var(--line);
+}
+
+nav a.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.merchant {
+  padding-bottom: 1rem;
+  font-size: 1.05rem;
+}
+
+.me {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 2rem;
+}
+
+main {
+  padding: 1.75rem 2.25rem 4rem;
+  max-width: 78rem;
+}
+
+.narrow {
+  max-width: 26rem;
+  margin: 12vh auto 0;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.outdated {
+  opacity: 0.55;
+}
+
+/* Messages and states */
+
+.notice {
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid var(--ink);
+  background: var(--surface);
+}
+
+.notice.bad {
+  border-color: var(--bad);
+}
+
+/* Fields and buttons */
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--axis);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--ink);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.main {
+  padding: 0.45rem 1.1rem;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+input,
+select {
+  min-height: 2.3rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid light-dark(#8c8c8c, #6b6b6b);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+form {
+  margin-bottom: 1.25rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 26rem;
+  margin-bottom: 1rem;
+}
+
+.field > * {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (width < 50rem) {
+  .office {
+    display: block;
+  }
+
+  nav {
+    position: relative;
+    flex-direction: row;
+    height: auto;
+    align-items: center;
+    padding: 0.5rem;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .merchant {
+    padding-bottom: 0.35rem;
+  }
+
+  .me {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding-top: 0.35rem;
+  }
+
+  main {
+    padding: 1.25rem 1rem 3rem;
+  }
+}

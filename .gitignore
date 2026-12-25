@@ -2,6 +2,12 @@
 build/
 .gradle/
 .kotlin/
+node_modules/
+dist/
+# Generated from the contract
+backoffice/src/api/office.d.ts
+test-results/
+playwright-report/
 *.log
 
 # IDEs
