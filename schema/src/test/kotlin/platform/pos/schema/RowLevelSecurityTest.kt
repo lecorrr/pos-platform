@@ -51,6 +51,25 @@ class RowLevelSecurityTest {
     }
 
     @Test
+    fun `refuses rows for another merchant`() {
+        assertThatThrownBy {
+            TestDatabase.asMerchant(merchant.merchantId) {
+                it.update(stranger.fill("INSERT INTO tax_categories (merchant_id, name) VALUES (:merchant, 'planted')"))
+            }
+        }.hasMessageContaining("row-level security")
+    }
+
+    @Test
+    fun `does not find the rows of another merchant to change them`() {
+        val changed =
+            TestDatabase.asMerchant(merchant.merchantId) {
+                it.update(stranger.fill("UPDATE products SET price_cents = 1 WHERE product_id = :product"))
+            }
+
+        assertThat(changed).isZero()
+    }
+
+    @Test
     fun `forgets the merchant at the end of the transaction, so a pooled connection carries none over`() {
         TestDatabase.app.connection.use { connection ->
             connection.autoCommit = false
