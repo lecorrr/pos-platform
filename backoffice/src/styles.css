@@ -192,6 +192,12 @@ main {
   margin-top: 2.25rem;
 }
 
+.side-by-side {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 0 2rem;
+}
+
 .outdated {
   opacity: 0.55;
 }
@@ -414,6 +420,11 @@ thead th {
   font-size: 0.87rem;
   font-weight: 500;
   white-space: nowrap;
+}
+
+tfoot th,
+tfoot td {
+  font-weight: 600;
 }
 
 .number {

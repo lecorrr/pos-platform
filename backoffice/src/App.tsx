@@ -6,6 +6,8 @@ import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
 import { Products } from "./pages/Products";
 import { Promotions } from "./pages/Promotions";
+import { SalePage } from "./pages/SalePage";
+import { Sales } from "./pages/Sales";
 import { SignIn } from "./pages/SignIn";
 import { Stores } from "./pages/Stores";
 import { Taxes } from "./pages/Taxes";
@@ -46,6 +48,8 @@ function Office({ user }: { user: CurrentUser }) {
               </Page>
             }
           />
+          <Route path="/sales" element={<Sales />} />
+          <Route path="/sales/:saleId" element={<SalePage />} />
           <Route path="/products" element={<Products />} />
           <Route path="/promotions" element={<Promotions />} />
           <Route path="/stores" element={<Stores isOwner={isOwner} />} />
@@ -80,6 +84,7 @@ function Navigation({ user }: { user: CurrentUser }) {
     <nav aria-label="Main">
       <strong className="merchant">{user.merchantName}</strong>
       <NavLink to="/">Home</NavLink>
+      <NavLink to="/sales">Sales</NavLink>
       <NavLink to="/stores">Stores</NavLink>
       <span className="group">Catalog</span>
       <NavLink to="/products">Products</NavLink>

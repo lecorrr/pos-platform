@@ -14,9 +14,10 @@ type TableProps<Row> = {
   rows: Row[];
   rowKey: (row: Row) => string | number;
   empty: string;
+  foot?: ReactNode;
 };
 
-export function Table<Row>({ caption, columns, rows, rowKey, empty }: TableProps<Row>) {
+export function Table<Row>({ caption, columns, rows, rowKey, empty, foot }: TableProps<Row>) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
   return (
     // Wide tables scroll within the page. The keyboard has to get there as well.
@@ -44,6 +45,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, empty }: TableProps
             </tr>
           ))}
         </tbody>
+        {foot && <tfoot>{foot}</tfoot>}
       </table>
     </section>
   );
