@@ -178,3 +178,21 @@ The numbers for ordinary threads are the mean of two runs, one before and one af
 still in any of them. The likely reason for the difference is that a sale takes 36 short statements, and after each one
 a virtual thread has to be woken up by another thread and find a carrier again. Virtual threads are for thousands of
 requests that wait at the same time. Here 15 connections to the database are the limit.
+
+## What did not help
+
+- **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first
+  requests were as slow as before (100 ms after 25 seconds), and the later ones took 32 ms instead of 25.
+- **`(SELECT current_merchant())` in the policies.** It is the usual advice for row-level security, because
+  PostgreSQL works out the merchant once and not for each row. It made whole-table scans twice as fast, and one
+  report took 9.4 seconds instead of 1.4: PostgreSQL no longer knew whose rows it was about, expected 2 where 7,275
+  came, and went through 26 million rows. The policies stay as they are.
+- **More memory for sorting** (`work_mem` 16 instead of 4 MB): 10 to 15 % for a report of a year, and it would be
+  there for every connection.
+
+## Row-level security and indexes
+
+One more thing to know when writing a query here: PostgreSQL only uses an index with a condition from the query if the
+comparison cannot give anything away. A plain comparison of dates cannot. `last_day - 3` can, in theory, because
+subtraction may fail with an error. So arithmetic belongs into a subquery and not into the condition of a join.
+`Reconciliation.kt` has an example.
