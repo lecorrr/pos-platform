@@ -45,3 +45,28 @@ Of the large merchant, through the API, in milliseconds:
 
 A year adds up more than a million lines each time. Somebody with ten times as much will want sums per day in a
 table of their own. Until then there is nothing to keep in step.
+
+## What made it faster
+
+In the order in which it was found. The numbers in each part are from that moment, so compare them with each other
+and not with those above.
+
+### Refunds made everybody wait
+
+Every statement above 4 ms was written down while the tills sold. One stood out: the payments on the receipt
+of a refund. There was an index to find them by sale and none to find them by refund, so PostgreSQL read all
+payments of the merchant, 56 ms each time, while no other till of the merchant could store anything.
+
+No test had shown it, because with a day of sales in the database it takes no time. The index is `V8` of the
+migrations. In the same run, the import of a settlement file turned out to read a year of payments where it needed
+two months.
+
+The same release, without the index and with it:
+
+| Sales a second | Without: median / 99 %, ms | With |
+|---|---:|---:|
+| about 20 | 22 / 154 | 20 / 138 |
+| about 80 | 38 / 244 | 29 / 141 |
+| as fast as they can | 134 a second | 168 a second |
+
+`make load` now ends with a list of what the database was busy with.

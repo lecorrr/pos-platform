@@ -121,7 +121,8 @@ It has been at its limit for a quarter of an hour (CloudWatch), or requests wait
 2. **`Lock:advisory`** means that tills wait for something that needs a merchant alone: a refund, a
    settlement file, an entry that is tried again. It should last milliseconds. If one merchant's file takes
    minutes, say so to them and wait. The import is one transaction and either happens or does not. If it is
-   something else, the statement that holds everybody up may lack an index.
+   something else, the statement that holds everybody up may lack an index: it happened with
+   [refunds](performance.md#refunds-made-everybody-wait).
 3. **The processor** is at its limit without anything odd: more shops than before. Raise
    `instance_class`. That restarts the database, so do it at night; the tills go on offline.
 4. A `t4g` that has used up its credits is slow, whatever it does. `CPUCreditBalance` says so.

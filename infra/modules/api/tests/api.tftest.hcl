@@ -17,7 +17,7 @@ mock_provider "aws" {
 variables {
   name                       = "pos-test"
   release                    = "1.0.0-test"
-  schema_version             = "7"
+  schema_version             = "8"
   password_version           = 1
   image                      = "333333333333.dkr.ecr.us-east-1.amazonaws.com/pos-api:1.0.0-test"
   repository_arn             = "arn:aws:ecr:us-east-1:333333333333:repository/pos-api"

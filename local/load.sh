@@ -37,6 +37,7 @@ look_on() {
 # Java compiles what is used often while it runs. As long as it does, half of what the API needs is the compiler.
 echo "Warming up, for a minute and a half"
 sell warm-up 90 20
+psql --command "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" --command "SELECT pg_stat_statements_reset()" > /dev/null
 
 printf '\n%9s %9s | %9s %9s %9s | %6s %9s %6s | %s\n' \
   "" "sales" "handing" "over, ms" "" "proces" "sors used" "" "memory"
@@ -57,3 +58,10 @@ for pause in "${pauses[@]}"; do
   printf '%6s ms %9s | %9s %9s %9s | %6s %9s %6s | %s\n' "$pause" "$sales" "$median" "$high" "$most" \
     "$(used measure-api)" "$(used measure-database)" "$(used measure-simulator)" "$memory"
 done
+
+# A missing index shows here first, see "Refunds made everybody wait" in docs/performance.md.
+printf '\nWhat the database was busy with, milliseconds:\n'
+psql --command "
+  SELECT calls, round(total_exec_time) AS total, round(mean_exec_time::numeric, 2) AS mean,
+         round(max_exec_time) AS longest, left(regexp_replace(query, '\s+', ' ', 'g'), 90) AS statement
+  FROM pg_stat_statements WHERE query !~ 'pg_advisory' ORDER BY total_exec_time DESC LIMIT 8"
