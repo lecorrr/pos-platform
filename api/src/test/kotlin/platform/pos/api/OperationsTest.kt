@@ -1,5 +1,6 @@
 package platform.pos.api
 
+import jakarta.servlet.http.HttpServletResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -7,7 +8,11 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
+import org.springframework.boot.web.servlet.FilterRegistrationBean
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.userdetails.UserDetailsService
+import org.springframework.web.filter.ServerHttpObservationFilter
 import platform.pos.api.access.SecurityConfig
 import java.io.ByteArrayInputStream
 import java.util.UUID
@@ -31,6 +36,23 @@ class OperationsTest : ApiTest() {
             assertThat(management.send("GET", "/actuator/$closed").status).describedAs(closed).isEqualTo(401)
         }
         assertThat(http.send("GET", "/actuator/health").status).describedAs("on the public port").isEqualTo(401)
+    }
+
+    @Test
+    fun `a till that fails before its route is known still counts as a till that failed`(
+        @Autowired metrics: FilterRegistrationBean<ServerHttpObservationFilter>,
+    ) {
+        val request = MockHttpServletRequest("POST", "/api/register/v1/journal")
+
+        // As PrincipalFilter does while the database is away.
+        checkNotNull(metrics.filter).doFilter(request, MockHttpServletResponse()) { _, response ->
+            (response as HttpServletResponse).status = 503
+        }
+
+        // The alarms look for this beginning, see monitoring/prometheus/rules.
+        assertThat(management.text("/actuator/prometheus").lines())
+            .filteredOn { it.startsWith("http_server_requests_seconds_count") && "status=\"503\"" in it }
+            .anyMatch { "uri=\"/api/register/" in it }
     }
 
     @Test
