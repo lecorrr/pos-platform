@@ -11,12 +11,12 @@ output "receipts_address" {
 }
 
 output "office_bucket" {
-  description = "For the page of the back office"
+  description = "For the page of the back office, see ci/release-office.sh"
   value       = module.office.bucket_name
 }
 
 output "autoscaling_group" {
-  description = "For whoever has to wait until it runs the release"
+  description = "For ci/await-rollout.sh, which waits until it runs the release"
   value       = module.api.autoscaling_group_name
 }
 

@@ -17,6 +17,7 @@ services:
       AWS_SECRET_ACCESS_KEY:
       AWS_SESSION_TOKEN:
       TERRAFORM_DATA: /terraform
+      PLANS: /terraform/plans
       # Its list of known holes, which it looks for a new version of twice a day.
       TRIVY_CACHE_DIR: /terraform/trivy
     volumes:

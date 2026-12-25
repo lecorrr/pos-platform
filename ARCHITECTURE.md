@@ -93,6 +93,18 @@ there to SQS; if it dies half way, another one does it again after 30 seconds. A
 each message and puts it into S3, and CloudFront serves it at an address with 130 random bits. Sending a
 message twice makes the same page twice.
 
+## How a release goes out
+
+1. Jenkins builds one image, two functions and one page per commit, and checks them.
+2. The same bytes go into the account of the environment. A release is never changed afterwards.
+3. Terraform puts the new code into the functions, asks the operator to migrate the schema, and gives the
+   instances a new template. The Auto Scaling group replaces them one after the other. If requests fail
+   meanwhile, it goes back by itself.
+4. The page comes last, so it never asks for something that the API does not know yet.
+
+Going back is deploying the release of before. That works because every migration has to suit it too.
+Production only gets releases that have passed on staging, and a person says yes to the plan.
+
 ## Where data lives
 
 | Store | What | Why there |
@@ -112,8 +124,10 @@ message twice makes the same page twice.
 | The shop has no network | It sells as before. Spending points and refunding the sale of another till need the server. Everything is handed over later |
 | The till loses power | Every sale with a receipt is there. A half-written last line is cut off. Anything else that is damaged stops the till, because guessing would lose sales |
 | The card terminal does not answer | The payment is cancelled, now or when it answers again. Cash still works |
+| An instance dies | The other one goes on. A few requests fail and are tried again |
 | The database freezes or moves to the other zone | Requests fail after a few seconds. The tills come back later and later, each at its own moment, so nothing is run over when it returns |
 | The function cannot write | Messages are given up after five attempts, and an alarm rings. After it is mended, they go back into the queue |
+| A release fails | The rollout goes back by itself when requests fail. Otherwise the job "Deploy a release" with the release of before |
 | The database is lost | It is restored to a point in time. The tills notice that the server knows less than they do, and hand over the rest again |
 | A till breaks | A new one takes over its number and goes on from what the server has. What only the broken disk had is lost, unless somebody can read it |
 

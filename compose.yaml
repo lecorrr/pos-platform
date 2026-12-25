@@ -10,6 +10,7 @@ services:
     profiles: [tools]
     environment:
       TERRAFORM_DATA: /terraform
+      PLANS: /terraform/plans
       # Its list of known holes, which it looks for a new version of twice a day.
       TRIVY_CACHE_DIR: /terraform/trivy
     volumes:
