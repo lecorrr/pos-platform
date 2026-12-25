@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
+import platform.pos.api.totalCents
 
 class ShiftsTest : ApiTest() {
     @Test
@@ -20,6 +21,23 @@ class ShiftsTest : ApiTest() {
         assertThat(found["registerId"].asString()).isEqualTo(short.registerId)
         assertThat(found["expectedCents"].asLong()).isEqualTo(10_000)
         assertThat(found["actualCents"].asLong()).isEqualTo(9_899)
+    }
+
+    @Test
+    fun `cash that comes out of quarantine later is counted in`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val sale = till.sale(mug to 1, cash = true)
+        // Nobody opened the shift, so closing it fails. When it is tried again, the sale is in the drawer.
+        till.send(sale, till.closeShift(10_000 + sale.totalCents), till.openShift())
+        val closing = shop.discrepancies().single()["discrepancyId"].asString()
+
+        shop.owner.post("/discrepancies/$closing/retry")
+
+        assertThat(shop.owner.get("/shifts")["items"].single()["expectedCents"].asLong())
+            .isEqualTo(10_000 + sale.totalCents)
+        assertThat(shop.discrepancies()).isEmpty()
     }
 
     @Test

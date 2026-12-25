@@ -1,5 +1,6 @@
 package platform.pos.api.shifts
 
+import org.springframework.context.event.EventListener
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import platform.pos.api.contract.office.DiscrepancyKindDto.DRAWER_DIFFERS
@@ -8,6 +9,7 @@ import platform.pos.api.discrepancies.Finding
 import platform.pos.api.journal.Till
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
+import platform.pos.api.sales.MoneyMoved
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.math.abs
@@ -46,6 +48,9 @@ class Drawers(private val db: JdbcClient, private val discrepancies: Discrepanci
         ).oneOrNull<Drawer>() ?: return
         compare(till, shiftId, drawer)
     }
+
+    @EventListener
+    fun on(moved: MoneyMoved) = checkAgain(moved.till, moved.shiftId)
 
     private fun compare(till: Till, shiftId: UUID, drawer: Drawer) {
         val subject = shiftId.toString()

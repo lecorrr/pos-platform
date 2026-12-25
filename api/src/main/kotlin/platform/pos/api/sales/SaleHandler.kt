@@ -1,5 +1,6 @@
 package platform.pos.api.sales
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import platform.pos.api.catalog.PriceBooks
 import platform.pos.api.contract.office.DiscrepancyKindDto.PRICE_DIFFERS
@@ -21,6 +22,7 @@ class SaleHandler(
     private val priceBooks: PriceBooks,
     private val tables: SalesTables,
     private val discrepancies: Discrepancies,
+    private val events: ApplicationEventPublisher,
 ) : JournalHandler {
     override val kind = "SALE"
 
@@ -34,6 +36,7 @@ class SaleHandler(
 
         tables.insert(entry, sale, priceBook)
         comparePrice(entry, sale, priceBook)
+        events.publishEvent(MoneyMoved(entry.till, sale.shiftId, sale.tenders.mapNotNull { it.card?.processorRef }))
     }
 
     private fun comparePrice(entry: JournalEntry, sale: SaleDto, priceBook: PriceBooks.Excerpt) {
