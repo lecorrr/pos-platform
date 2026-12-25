@@ -157,6 +157,6 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   the data, and the till writes it. Release the server first; an older one puts it into quarantine.
 - A new column: add it as nullable, release, fill it, and only then rely on it. The release before has to
   work with the new schema, or going back is no longer possible.
-- A new kind of promotion: `Promotion.java` and `Pricing.java`, with a property test. `ci/check.sh code` runs
-  PIT, and every mutant in that package has to die.
+- A new kind of promotion: `Promotion.java` and `Pricing.java`, with a property test. `make check-code`
+  runs PIT, and every mutant in that package has to die.
 - A new kind of discrepancy: the contract, a migration that allows it, and the package that finds it.

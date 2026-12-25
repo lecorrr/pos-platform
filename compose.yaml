@@ -1,0 +1,21 @@
+# What a laptop needs containers for.
+
+name: pos
+
+services:
+  # Terraform, the AWS command line and the rest, see ci/tools/Dockerfile.
+  tools:
+    build: ci/tools
+    image: pos-tools:local
+    profiles: [tools]
+    environment:
+      TERRAFORM_DATA: /terraform
+      # Its list of known holes, which it looks for a new version of twice a day.
+      TRIVY_CACHE_DIR: /terraform/trivy
+    volumes:
+      # Read only: nothing in here writes to your working copy.
+      - .:/work:ro
+      - terraform:/terraform
+
+volumes:
+  terraform:

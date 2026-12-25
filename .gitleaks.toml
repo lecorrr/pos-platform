@@ -1,0 +1,12 @@
+# Looks for keys, tokens and passwords that must not be in a repository.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "What the build and the local stack make, and what is not in the repository anyway"
+paths = ['''(^|/)(node_modules|build|dist|\.gradle|\.kotlin|\.local|\.git|test-results|playwright-report)/''']
+
+[[allowlists]]
+description = "Made up for tests"
+paths = ['''(^|/)src/(test|testFixtures)/''']

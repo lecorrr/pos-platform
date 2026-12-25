@@ -1,0 +1,21 @@
+# What Trivy finds and we keep, each with its reason. On the date it is reported again, so somebody thinks about it anew.
+
+misconfigurations:
+  - id: AWS-0132
+    statement: >-
+      S3 encrypts everything with keys of its own. A key of ours would cost a dollar a month for each bucket and add a
+      second place where access is decided. The buckets are closed, and roles of one account are all that can read them.
+    expired_at: 2027-12-31
+
+  - id: AWS-0345
+    paths: [infra/account/pipeline.tf]
+    statement: >-
+      The pipeline makes and configures the buckets of the platform, and only those: their names begin with pos-. What
+      would hurt most, the state and the releases, is denied right below.
+    expired_at: 2027-12-31
+
+  - id: DS-0002
+    paths: [ci/tools/Dockerfile]
+    statement: >-
+      The tools of the pipeline talk to Docker. Whoever may do that is root anyway.
+    expired_at: 2027-12-31
