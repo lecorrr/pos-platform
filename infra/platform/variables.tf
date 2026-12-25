@@ -113,12 +113,12 @@ variable "log_days" {
 
 variable "emulator" {
   type = object({
-    api_addresses = list(string)
-    address       = string
+    api_containers = list(string)
+    address        = string
   })
   default     = null
   description = <<-TEXT
-    Only for the emulator, and the whole difference to AWS: it has no instances that run anything, so containers at
-    these addresses stand in for them, and it speaks plain HTTP at its own address.
+    Only for the emulator, and the whole difference to AWS: it has no instances that run anything, so these
+    containers stand in for them, and it speaks plain HTTP at its own address.
   TEXT
 }

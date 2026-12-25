@@ -131,7 +131,7 @@ module "api" {
   instance_type        = var.instance_type
   capacity             = var.capacity
   working_hours        = var.working_hours
-  stand_in_addresses   = local.https ? [] : var.emulator.api_addresses
+  stand_ins            = local.https ? [] : var.emulator.api_containers
   permissions_boundary = local.boundary
 
   vpc_id                     = module.network.vpc_id

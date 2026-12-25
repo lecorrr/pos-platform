@@ -50,10 +50,10 @@ variable "working_hours" {
   description = "Hours on weekdays. Outside of them no instance runs"
 }
 
-variable "stand_in_addresses" {
+variable "stand_ins" {
   type        = list(string)
   default     = []
-  description = "Only for the emulator: containers that stand in for the instances"
+  description = "Only for the emulator: the names of the containers that stand in for the instances"
 }
 
 variable "permissions_boundary" {

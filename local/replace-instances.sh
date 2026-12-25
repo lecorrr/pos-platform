@@ -11,11 +11,11 @@ output() { ci/run.sh local tools jq -r "$1" <<< "$outputs"; }
 output '.api_environment.value | to_entries[] | "\(.key)=\(.value)"' > .local/api.env
 targets=$(output .target_group.value)
 
-for instance in 1:172.30.7.11 2:172.30.7.12; do
-  target=(--target-group-arn "$targets" --targets "Id=${instance#*:}")
+for number in 1 2; do
+  target=(--target-group-arn "$targets" --targets "Id=api-$number")
   ci/run.sh local tools aws elbv2 deregister-targets "${target[@]}"
   # The old one finishes what it has begun, and gets nothing new.
-  docker compose --progress quiet up --detach --no-deps --force-recreate "api-${instance%%:*}"
-  local/await-instances.sh "${instance%%:*}"
+  docker compose --progress quiet up --detach --no-deps --force-recreate "api-$number"
+  local/await-instances.sh "$number"
   ci/run.sh local tools aws elbv2 register-targets "${target[@]}"
 done

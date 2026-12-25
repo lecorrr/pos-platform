@@ -49,12 +49,10 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "this" {
-  # The name changes with the type, because a group cannot change its type while a listener uses it.
-  name        = local.has_instances ? var.name : "${var.name}-ip"
-  target_type = local.has_instances ? "instance" : "ip"
-  port        = local.ports["requests"]
-  protocol    = "HTTP"
-  vpc_id      = var.vpc_id
+  name     = var.name
+  port     = local.ports["requests"]
+  protocol = "HTTP"
+  vpc_id   = var.vpc_id
 
   # The API gets 20 seconds to finish its requests when it stops, so no new ones may come after that.
   deregistration_delay = 20
@@ -68,19 +66,14 @@ resource "aws_lb_target_group" "this" {
     healthy_threshold   = 2
     unhealthy_threshold = 3
   }
-
-  lifecycle {
-    create_before_destroy = true
-  }
 }
 
+# The emulator takes the name of a container where AWS wants the id of an instance.
 resource "aws_lb_target_group_attachment" "stand_in" {
-  for_each = toset(var.stand_in_addresses)
+  for_each = toset(var.stand_ins)
 
-  target_group_arn  = aws_lb_target_group.this.arn
-  target_id         = each.value
-  port              = local.ports["requests"]
-  availability_zone = "all"
+  target_group_arn = aws_lb_target_group.this.arn
+  target_id        = each.value
 }
 
 resource "aws_lb_listener" "this" {

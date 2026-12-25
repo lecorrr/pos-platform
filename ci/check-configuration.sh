@@ -68,6 +68,13 @@ runbook() {
   return $missing
 }
 
+# Docker gives every network a range of addresses that is free on the machine. One that is fixed here is taken on
+# somebody's machine, by another project or a VPN, and nothing starts there. In your own compose.override.yaml it may be.
+networks() {
+  ! grep --recursive --line-number --include='*compose*.yaml' --exclude=compose.override.yaml \
+    --exclude-dir={node_modules,build,.local} --extended-regexp 'subnet:|ip_range:|ipv[46]_address:' .
+}
+
 for directory in "${modules[@]}" "${configurations[@]}"; do
   start "terraform-$(basename "$directory")" terraform_tests "$directory"
 done
@@ -80,6 +87,7 @@ start alerts alerts
 start scripts shellcheck --external-sources ci/*.sh local/*.sh
 start images hadolint api/Dockerfile ci/tools/Dockerfile ci/jenkins/Dockerfile local/aws/Dockerfile
 start runbook runbook
+start networks networks
 start workflows actionlint .github/workflows/*.yml
 start secrets gitleaks dir --no-banner --redact --config .gitleaks.toml .
 

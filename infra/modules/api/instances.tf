@@ -5,7 +5,7 @@ locals {
   ports = { "requests" = 8080, "health and metrics" = 8081 }
 
   # The emulator has no instances that run anything. There, containers stand in for them.
-  has_instances = length(var.stand_in_addresses) == 0
+  has_instances = length(var.stand_ins) == 0
 
   # A new instance is slow until Java has compiled what is used often, see "A new instance is slow at first" in
   # docs/performance.md. So it gets its share of the requests little by little, and the old ones stay for as long.

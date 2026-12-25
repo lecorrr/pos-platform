@@ -66,14 +66,10 @@ services:
       start_interval: 1s
       interval: 30s
 
-  # Their addresses are the targets of the load balancer, see infra/platform/environments/local.tfvars.
-  api-1:
-    <<: *api
-    networks: { default: { ipv4_address: 172.30.7.11 } }
+  # The load balancer reaches them by these names, see infra/platform/environments/local.tfvars.
+  api-1: *api
 
-  api-2:
-    <<: *api
-    networks: { default: { ipv4_address: 172.30.7.12 } }
+  api-2: *api
 
   # The containers of the pipeline with the emulator behind them, see ci/run.sh.
 
@@ -130,11 +126,6 @@ services:
 networks:
   default:
     name: pos
-    ipam:
-      config:
-        - subnet: 172.30.7.0/24
-          # Everything without a fixed address gets one above those of the API.
-          ip_range: 172.30.7.128/25
 
 volumes:
   terraform:

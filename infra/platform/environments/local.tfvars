@@ -19,8 +19,8 @@ is_protected = false
 requests_per_address = 1000000
 
 emulator = {
-  # The containers api-1 and api-2.
-  api_addresses = ["172.30.7.11", "172.30.7.12"]
+  # By name, because Docker gives them other addresses on every machine.
+  api_containers = ["api-1", "api-2"]
   # The browser and the containers both find the emulator by this name.
   address = "http://aws.localhost:4566"
 }

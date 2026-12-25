@@ -99,8 +99,8 @@ run "in_the_emulator" {
   command = plan
 
   variables {
-    certificate_arn    = null
-    stand_in_addresses = ["172.30.7.11", "172.30.7.12"]
+    certificate_arn = null
+    stand_ins       = ["api-1", "api-2"]
   }
 
   assert {
