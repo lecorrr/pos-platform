@@ -121,6 +121,9 @@ class Discrepancies(
         db.sql("$DISCREPANCY WHERE discrepancy_id = :id", "id" to discrepancyId).oneOrNull()
             ?: throw ApiProblem.notFound("discrepancy")
 
+    fun subjectOf(discrepancyId: UUID): String =
+        db.sql("SELECT subject FROM discrepancies WHERE discrepancy_id = :id", "id" to discrepancyId).one()
+
     private companion object {
         const val DISCREPANCY = """
             SELECT discrepancy_id, kind, detail, store_id, register_id, sale_id, expected_cents, actual_cents, found_at,

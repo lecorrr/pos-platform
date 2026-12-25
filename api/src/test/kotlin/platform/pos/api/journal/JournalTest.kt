@@ -116,6 +116,27 @@ class JournalTest : ApiTest() {
     }
 
     @Test
+    fun `an entry in quarantine can be tried again`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        // The shift is not known when it is closed.
+        val close = till.closeShift(10_000)
+        till.send(close)
+        val problem = shop.discrepancies().single()["discrepancyId"].asString()
+
+        assertThat(shop.owner.post("/discrepancies/$problem/retry")["closedAt"].isMissingNode).isTrue()
+        assertThat(shop.discrepancies()).hasSize(1)
+
+        till.hand(till.openShift())
+        val answer = shop.owner.post("/discrepancies/$problem/retry")
+
+        assertThat(answer["closingNote"].asString()).isEqualTo("It worked when it was tried again")
+        assertThat(shop.discrepancies()).isEmpty()
+        assertThat(count(shop, "journal_entries WHERE quarantine_reason IS NOT NULL")).isZero()
+        assertThat(shop.owner.post("/discrepancies/$problem/retry").code).isEqualTo("not-in-quarantine")
+    }
+
+    @Test
     fun `the same batch at the same moment is stored once`() {
         val shop = Shop(http)
         val till = shop.till()

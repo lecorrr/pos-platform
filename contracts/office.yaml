@@ -18,6 +18,7 @@ tags:
   - name: Catalog
   - name: Shifts
   - name: Discrepancies
+  - name: Quarantine
 paths:
   /session:
     post:
@@ -375,6 +376,21 @@ paths:
       responses:
         "200":
           description: Closed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Discrepancy" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /discrepancies/{discrepancyId}/retry:
+    post:
+      tags: [Quarantine]
+      operationId: retryQuarantinedEntry
+      summary: Try a quarantined journal entry again, after the server learned to read it
+      parameters:
+        - { name: discrepancyId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Closed if it worked, otherwise with the new reason
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Discrepancy" }

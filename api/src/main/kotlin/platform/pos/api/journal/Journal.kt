@@ -6,7 +6,9 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
+import platform.pos.api.access.OfficePrincipal
 import platform.pos.api.access.RegisterPrincipal
+import platform.pos.api.contract.office.DiscrepancyDto
 import platform.pos.api.contract.office.DiscrepancyKindDto.QUARANTINED_ENTRY
 import platform.pos.api.contract.register.JournalEntryDto
 import platform.pos.api.contract.register.JournalReceiptDto
@@ -14,6 +16,7 @@ import platform.pos.api.contract.register.QuarantinedEntryDto
 import platform.pos.api.discrepancies.Discrepancies
 import platform.pos.api.discrepancies.Finding
 import platform.pos.api.platform.ApiProblem
+import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.all
 import platform.pos.api.platform.isTransientDatabaseFailure
@@ -24,6 +27,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 import java.time.OffsetDateTime
+import java.util.UUID
 
 /**
  * Takes over the journals of the tills, in order and each entry once.
@@ -38,6 +42,7 @@ class Journal(
     private val batches: NamedParameterJdbcOperations,
     private val transactions: MerchantTransactions,
     private val discrepancies: Discrepancies,
+    private val audit: AuditLog,
     private val json: JsonMapper,
     private val meters: MeterRegistry,
     handlers: List<JournalHandler>,
@@ -205,4 +210,39 @@ class Journal(
         "first" to first,
         "last" to last,
     ).all()
+
+    /** Tries an entry again, after a new version of the server learned to read it. */
+    fun retry(caller: OfficePrincipal, discrepancyId: UUID): DiscrepancyDto = transactions.write(caller.merchantId) {
+        val found = discrepancies.find(discrepancyId)
+        if (found.kind != QUARANTINED_ENTRY || found.closedAt != null) {
+            throw ApiProblem.conflict("not-in-quarantine", "This is not about an entry in quarantine")
+        }
+        val subject = discrepancies.subjectOf(discrepancyId)
+        val (registerId, seq) = subject.split('/')
+        val till = lockTill(RegisterPrincipal(caller.merchantId, UUID.fromString(registerId)))
+
+        val entry = load(till, seq.toLong())
+        val problem = apply(entry)
+        if (problem == null) {
+            setQuarantineReason(entry, null)
+            discrepancies.resolve(QUARANTINED_ENTRY, listOf(subject), "It worked when it was tried again")
+        } else {
+            quarantine(entry, problem)
+        }
+        audit.add(caller.merchantId, caller.userId, "entry-retried", subject)
+        discrepancies.find(discrepancyId)
+    }
+
+    private data class EntryRow(val kind: String, val occurredAt: OffsetDateTime, val content: String)
+
+    private fun load(till: Till, seq: Long): JournalEntry {
+        val row = db.sql(
+            """
+            SELECT kind, occurred_at, content::text FROM journal_entries WHERE register_id = :register AND seq = :seq
+            """,
+            "register" to till.registerId,
+            "seq" to seq,
+        ).one<EntryRow>()
+        return JournalEntry(till, seq, row.kind, row.occurredAt, json.readTree(row.content))
+    }
 }
