@@ -1,13 +1,19 @@
 import { expect, test } from "vitest";
-import { addDays, formatDay, formatTime, isDay, lastDays, lastMonth, today } from "./time";
+import { addDays, daysIn, formatDay, formatTime, isDay, lastDays, lastMonth, periodBefore, today } from "./time";
 
 test("a period has both of its ends", () => {
+  expect(daysIn({ from: "2026-02-27", to: "2026-03-01" })).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
   expect(lastDays(7, "2026-03-01")).toEqual({ from: "2026-02-23", to: "2026-03-01" });
+  expect(daysIn({ from: "2026-03-02", to: "2026-03-01" })).toEqual([]);
 });
 
 test("the days are whole when the clocks change", () => {
   expect(addDays("2026-03-08", 1)).toBe("2026-03-09");
   expect(addDays("2026-11-01", 1)).toBe("2026-11-02");
+});
+
+test("the period before is as long and ends the day before", () => {
+  expect(periodBefore({ from: "2026-03-01", to: "2026-03-07" })).toEqual({ from: "2026-02-22", to: "2026-02-28" });
 });
 
 test("last month is a whole month, in January too", () => {

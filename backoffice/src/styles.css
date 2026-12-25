@@ -229,7 +229,8 @@ main {
   white-space: nowrap;
 }
 
-.status.good {
+.status.good,
+.change.good {
   color: var(--good);
 }
 
@@ -237,7 +238,8 @@ main {
   color: var(--warning);
 }
 
-.status.bad {
+.status.bad,
+.change.bad {
   color: var(--bad);
 }
 
@@ -433,6 +435,168 @@ tfoot td {
   white-space: nowrap;
 }
 
+/* The overview */
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--quiet);
+}
+
+.figures dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  margin: 0;
+}
+
+.figures strong {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.chart {
+  margin: 1.5rem 0 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.chart figcaption {
+  margin-bottom: 1.5rem;
+  font-weight: 600;
+}
+
+.plot {
+  position: relative;
+  height: 15rem;
+  margin-left: 4rem;
+}
+
+.tick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+  text-indent: -4rem;
+}
+
+.tick.zero {
+  border-color: var(--axis);
+}
+
+.columns {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+
+.band {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bar {
+  position: absolute;
+  right: 1px;
+  left: 1px;
+  max-width: 24px;
+  margin: 0 auto;
+  border-radius: 4px 4px 0 0;
+  background: var(--data);
+}
+
+.bar.below {
+  border-radius: 0 0 4px 4px;
+}
+
+.band.chosen .bar {
+  filter: brightness(1.2);
+}
+
+.peak {
+  position: absolute;
+  left: 50%;
+  padding-bottom: 0.25rem;
+  font-size: 0.8rem;
+  line-height: 1;
+  translate: -50% 0;
+}
+
+.peak.at-start {
+  left: 0;
+  translate: none;
+}
+
+.peak.at-end {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  display: grid;
+  margin: 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--axis);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--quiet);
+  font-size: 0.87rem;
+  pointer-events: none;
+}
+
+.tooltip strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.days {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.5rem 0 1rem 4rem;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+details .table {
+  max-height: 24rem;
+  margin-top: 0.75rem;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.share {
+  height: 10px;
+  min-width: 2px;
+  margin-top: 0.4rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--data);
+}
+
+td:has(.share) {
+  width: 35%;
+}
+
 @media (width < 50rem) {
   .office {
     display: block;
@@ -475,5 +639,12 @@ tfoot td {
 
   td {
     min-width: 7rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar,
+  .share {
+    background: CanvasText;
   }
 }

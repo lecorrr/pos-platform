@@ -1,9 +1,20 @@
 /** Amounts are whole cents and rates are millionths, as in the API. Only here do they become text and back. */
 
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const compactDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+  trailingZeroDisplay: "stripIfInteger",
+});
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 4 });
 
 export const formatCents = (cents: number) => dollars.format(cents / 100);
+
+/** For an axis, where there is no room for cents. */
+export const formatRoundly = (cents: number) =>
+  Math.abs(cents) < 1_000_000 ? dollars.format(cents / 100).replace(".00", "") : compactDollars.format(cents / 100);
 
 export const formatRate = (millionths: number) => percent.format(millionths / 1_000_000);
 

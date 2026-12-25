@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatCents, formatRate, parseCents, parseRate } from "./money";
+import { formatCents, formatRate, formatRoundly, parseCents, parseRate } from "./money";
 
 test.each([
   ["4.35", 435],
@@ -26,4 +26,15 @@ test.each([
 test("what is shown can be typed in again", () => {
   for (const rate of [1, 40_000, 88_750, 333_333]) expect(parseRate(formatRate(rate))).toBe(rate);
   for (const cents of [0, 5, 435, 99_999]) expect(parseCents(formatCents(cents).replace(",", ""))).toBe(cents);
+});
+
+test("an axis has short amounts", () => {
+  expect([0, 50_000, 999_900, 1_000_000, 1_250_000, -50_000].map(formatRoundly)).toEqual([
+    "$0",
+    "$500",
+    "$9,999",
+    "$10K",
+    "$12.5K",
+    "-$500",
+  ]);
 });

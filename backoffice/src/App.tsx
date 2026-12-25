@@ -4,6 +4,7 @@ import { answer, api } from "./api/client";
 import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
+import { Overview } from "./pages/Overview";
 import { Products } from "./pages/Products";
 import { Promotions } from "./pages/Promotions";
 import { SalePage } from "./pages/SalePage";
@@ -41,14 +42,7 @@ function Office({ user }: { user: CurrentUser }) {
       <Navigation user={user} />
       <main id="content">
         <Routes>
-          <Route
-            path="/"
-            element={
-              <Page title={`Hello, ${user.name}`}>
-                <p>You are signed in to the back office of {user.merchantName}.</p>
-              </Page>
-            }
-          />
+          <Route path="/" element={<Overview />} />
           <Route path="/sales" element={<Sales />} />
           <Route path="/sales/:saleId" element={<SalePage />} />
           <Route path="/shifts" element={<Shifts />} />
@@ -85,7 +79,7 @@ function Navigation({ user }: { user: CurrentUser }) {
   return (
     <nav aria-label="Main">
       <strong className="merchant">{user.merchantName}</strong>
-      <NavLink to="/">Home</NavLink>
+      <NavLink to="/">Overview</NavLink>
       <NavLink to="/sales">Sales</NavLink>
       <NavLink to="/shifts">Shifts</NavLink>
       <NavLink to="/stores">Stores</NavLink>
