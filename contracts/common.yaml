@@ -60,6 +60,9 @@ components:
     CashRounding:
       type: string
       enum: [NONE, NEAREST_NICKEL]
+    TenderKind:
+      type: string
+      enum: [CASH, CARD]
     Promotion:
       type: object
       description: "PERCENT_OFF has a rate; MULTI_BUY, such as 3 for $5, has a group"

@@ -1,7 +1,9 @@
 package platform.pos.api.journal
 
 import tools.jackson.databind.JsonNode
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.UUID
 
 /**
@@ -19,6 +21,9 @@ class JournalEntry(
     val occurredAt: OffsetDateTime,
     val content: JsonNode,
 ) {
+    /** The day in the time zone of the store. A sale at 11 pm in New York is not a sale of the next day. */
+    val businessDate: LocalDate get() = occurredAt.atZoneSameInstant(ZoneId.of(till.timeZone)).toLocalDate()
+
     /** How a discrepancy names this entry. */
     val subject: String get() = "${till.registerId}/$seq"
 }

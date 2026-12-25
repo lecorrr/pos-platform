@@ -234,6 +234,68 @@ components:
       properties:
         seq: { type: integer, format: int64 }
         reason: { type: string }
+    Sale:
+      type: object
+      description: Content of a SALE entry
+      required:
+        [saleId, shiftId, cashier, priceBookVersion, rewardCents, lines, netCents, taxCents, cashRoundingCents, tenders,
+         receiptToken]
+      properties:
+        saleId: { type: string, format: uuid }
+        shiftId: { type: string, format: uuid }
+        cashier: { $ref: "#/components/schemas/Cashier" }
+        priceBookVersion: { type: integer, format: int64, minimum: 1 }
+        memberId: { type: string, format: uuid }
+        redemptionId: { type: string, format: uuid }
+        rewardCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { $ref: "#/components/schemas/SaleLine" }
+        netCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        taxCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        cashRoundingCents: { type: integer, format: int64, minimum: -2, maximum: 2 }
+        tenders: { $ref: "#/components/schemas/Tenders" }
+        receiptToken: { $ref: "#/components/schemas/ReceiptToken" }
+    SaleLine:
+      type: object
+      required: [lineNo, productId, quantity, unitPriceCents, promotionCents, rewardCents, netCents, taxCents]
+      properties:
+        lineNo: { type: integer, format: int32, minimum: 1 }
+        productId: { type: string, format: uuid }
+        quantity: { type: integer, format: int32, minimum: 1, maximum: 10000 }
+        unitPriceCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        promotionId: { type: string, format: uuid }
+        promotionCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        rewardCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        netCents: { $ref: "common.yaml#/components/schemas/Cents" }
+        taxCents: { $ref: "common.yaml#/components/schemas/Cents" }
+    Tenders:
+      type: array
+      description: How it was paid, or paid back. Together they are the total plus the cash rounding
+      maxItems: 10
+      items: { $ref: "#/components/schemas/Tender" }
+    Tender:
+      type: object
+      required: [kind, amountCents]
+      properties:
+        kind: { $ref: "common.yaml#/components/schemas/TenderKind" }
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 200000000
+          description: What it covers of the total. Change is not in it
+        card: { $ref: "#/components/schemas/CardPayment" }
+    CardPayment:
+      type: object
+      description: What the card terminal reported. The till never sees the card number
+      required: [processorRef, brand, last4]
+      properties:
+        processorRef: { type: string, pattern: "^[A-Za-z0-9_-]{6,60}$" }
+        brand: { type: string, minLength: 1, maxLength: 20 }
+        last4: { type: string, pattern: "^[0-9]{4}$" }
     ShiftOpened:
       type: object
       description: Content of a SHIFT_OPENED entry
@@ -265,3 +327,7 @@ components:
         cashier: { $ref: "#/components/schemas/Cashier" }
         countedCents: { $ref: "common.yaml#/components/schemas/Cents" }
     Cashier: { type: string, minLength: 1, maxLength: 60 }
+    ReceiptToken:
+      type: string
+      pattern: "^[a-z2-7]{26}$"
+      description: 130 random bits the till picks, so that it can print the receipt's link without a network

@@ -5,6 +5,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":pricing"))
     implementation(project(":shared"))
 
     implementation(libs.spring.boot.starter.webmvc)

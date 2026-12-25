@@ -116,6 +116,22 @@ class JournalTest : ApiTest() {
     }
 
     @Test
+    fun `a failed entry leaves nothing behind`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val first = till.sale(mug to 1)
+        // The sale and its lines are written before the payment turns out to be known already.
+        val second = till.sale(mug to 1).with("tenders" to first["tenders"])
+
+        val answer = till.send(first, second)
+
+        assertThat(answer["quarantined"].single()["reason"].asString()).contains("tenders_processor_ref_once")
+        assertThat(count(shop, "sales")).isEqualTo(1)
+        assertThat(count(shop, "sale_lines")).isEqualTo(1)
+    }
+
+    @Test
     fun `an entry in quarantine can be tried again`() {
         val shop = Shop(http)
         val till = shop.till()
@@ -150,6 +166,19 @@ class JournalTest : ApiTest() {
         assertThat(count(shop, "journal_entries")).isEqualTo(21)
         assertThat(count(shop, "cash_movements")).isEqualTo(20)
         assertThat(shop.discrepancies()).isEmpty()
+    }
+
+    @Test
+    fun `what a till sends cannot reach another merchant`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val other = Shop(http).till()
+        val sale = shop.till().loadPrices().sale(mug to 1)
+
+        val answer = other.send(sale)
+
+        assertThat(answer["quarantined"].single()["reason"].asString()).contains("has no product")
+        assertThat(count(shop, "sales")).isZero()
     }
 
     private fun count(shop: Shop, table: String): Int = TestDatabase.asMerchant(shop.merchantId) {
