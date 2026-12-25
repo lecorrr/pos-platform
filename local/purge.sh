@@ -27,8 +27,9 @@ done
 # All of it comes back with the next build.
 run rm -rf build pricing/build shared/build schema/build api/build register/build simulator/build \
   functions/receipts/build functions/operator/build .gradle .kotlin \
-  build-logic/build build-logic/.gradle build-logic/.kotlin \
-  backoffice/node_modules backoffice/dist backoffice/test-results backoffice/playwright-report
+  build-logic/build build-logic/.gradle build-logic/.kotlin settings-gradle.lockfile pricing/.jqwik-database \
+  backoffice/node_modules backoffice/dist backoffice/test-results backoffice/playwright-report \
+  backoffice/src/api/office.d.ts
 
 echo
 echo "What is left belongs to your other projects too, so it is up to you:"
