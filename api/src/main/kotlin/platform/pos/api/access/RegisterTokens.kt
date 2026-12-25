@@ -2,6 +2,7 @@ package platform.pos.api.access
 
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
+import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
 import platform.pos.shared.SecretToken
 import java.security.SecureRandom
@@ -16,6 +17,28 @@ class RegisterTokens(private val db: JdbcClient, private val clock: Clock) {
     private val random = SecureRandom()
 
     data class EnrolmentCode(val code: String, val expiresAt: OffsetDateTime)
+
+    fun find(token: String): RegisterPrincipal? = db.sql(
+        "SELECT merchant_id, register_id FROM register_tokens WHERE token_hash = :hash",
+        "hash" to SecretToken.hash(token),
+    ).oneOrNull()
+
+    /** A token for the till. The one before stops working. */
+    fun issue(caller: RegisterPrincipal): String {
+        val token = SecretToken.random()
+        val sql = """
+            INSERT INTO register_tokens (token_hash, merchant_id, register_id) VALUES (:hash, :merchant, :register)
+            ON CONFLICT ON CONSTRAINT register_tokens_one_per_register
+            DO UPDATE SET token_hash = excluded.token_hash, issued_at = now()
+        """
+        db.sql(
+            sql,
+            "hash" to SecretToken.hash(token),
+            "merchant" to caller.merchantId,
+            "register" to caller.registerId,
+        ).update()
+        return token
+    }
 
     /** 60 random bits: short enough to type, and with half an hour to use it too long to guess. */
     fun issueCode(merchantId: UUID, registerId: UUID): EnrolmentCode {
@@ -36,6 +59,16 @@ class RegisterTokens(private val db: JdbcClient, private val clock: Clock) {
         ).update()
         return EnrolmentCode(code, expiresAt)
     }
+
+    /** Which till the code is for. The code is used up. */
+    fun redeemCode(code: String): RegisterPrincipal? = db.sql(
+        """
+        DELETE FROM enrolment_codes WHERE code_hash = :hash AND expires_at > :now
+        RETURNING merchant_id, register_id
+        """,
+        "hash" to SecretToken.hash(code),
+        "now" to OffsetDateTime.now(clock),
+    ).oneOrNull()
 
     private fun group(): String = String(CharArray(4) { ALPHABET[random.nextInt(ALPHABET.length)] })
 

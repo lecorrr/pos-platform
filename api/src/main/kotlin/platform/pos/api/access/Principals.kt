@@ -12,6 +12,11 @@ sealed interface Principal {
     val id: UUID
 }
 
+/** A till, known by its token. */
+data class RegisterPrincipal(override val merchantId: UUID, val registerId: UUID) : Principal {
+    override val id: UUID get() = registerId
+}
+
 /** A person in the back office. */
 data class OfficePrincipal(override val merchantId: UUID, val userId: UUID, val role: RoleDto) : Principal {
     override val id: UUID get() = userId
@@ -27,6 +32,8 @@ data class OfficePrincipal(override val merchantId: UUID, val userId: UUID, val 
  */
 @Component
 class CurrentPrincipal {
+    fun register(): RegisterPrincipal = principal()
+
     fun office(): OfficePrincipal = principal()
 
     private inline fun <reified T> principal(): T =

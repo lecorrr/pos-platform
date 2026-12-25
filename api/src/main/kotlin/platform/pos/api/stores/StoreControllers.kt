@@ -9,7 +9,12 @@ import platform.pos.api.contract.office.RegisterRequestDto
 import platform.pos.api.contract.office.StoreDto
 import platform.pos.api.contract.office.StoreRequestDto
 import platform.pos.api.contract.office.StoresApi
+import platform.pos.api.contract.register.EnrolmentApi
+import platform.pos.api.contract.register.EnrolmentDto
+import platform.pos.api.contract.register.EnrolmentRequestDto
+import platform.pos.api.contract.register.RegisterStateDto
 import platform.pos.api.platform.OFFICE_API
+import platform.pos.api.platform.REGISTER_API
 import java.util.UUID
 
 @RestController
@@ -27,4 +32,12 @@ class StoresController(private val stores: Stores, private val principal: Curren
 
     override fun issueEnrolmentCode(registerId: UUID): EnrolmentCodeDto =
         stores.issueEnrolmentCode(principal.office(), registerId)
+}
+
+@RestController
+@RequestMapping(REGISTER_API)
+class EnrolmentController(private val stores: Stores, private val principal: CurrentPrincipal) : EnrolmentApi {
+    override fun enrol(enrolmentRequestDto: EnrolmentRequestDto): EnrolmentDto = stores.enrol(enrolmentRequestDto.code)
+
+    override fun getState(): RegisterStateDto = stores.state(principal.register())
 }

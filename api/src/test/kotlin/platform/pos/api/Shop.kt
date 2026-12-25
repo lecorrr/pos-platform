@@ -32,6 +32,14 @@ class Shop(private val http: TestHttp, zone: String = "America/New_York", cashRo
         return signedIn(invitation["token"].asString(), email)
     }
 
+    fun till(storeId: String = this.storeId): TestTill {
+        val name = "Till ${UUID.randomUUID()}"
+        val code = owner.post("/registers", mapOf("storeId" to storeId, "name" to name))["code"].asString()
+        val enrolment = http.Till(null).post("/enrolment", mapOf("code" to code))
+        val registerId = enrolment["state"]["registerId"].asString()
+        return TestTill(http.Till(enrolment["token"].asString()), registerId)
+    }
+
     companion object {
         const val PASSWORD = "seven green umbrellas"
     }

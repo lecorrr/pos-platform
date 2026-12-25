@@ -41,6 +41,20 @@ class TestHttp(private val baseUrl: String) {
             ?.value
     }
 
+    /** A till with its token. */
+    inner class Till(private val token: String?) {
+        private val client: HttpClient = HttpClient.newHttpClient()
+
+        fun get(path: String): Answer = send("GET", path, null)
+
+        fun post(path: String, body: Any): Answer = send("POST", path, body)
+
+        fun put(path: String, body: Any): Answer = send("PUT", path, body)
+
+        fun send(method: String, path: String, body: Any?): Answer =
+            send(client, method, "/api/register/v1$path", body, mapOf("Authorization" to token?.let { "Bearer $it" }))
+    }
+
     /** For answers that are no JSON. */
     fun text(path: String): String = HttpClient.newHttpClient()
         .send(request(path).build(), HttpResponse.BodyHandlers.ofString())

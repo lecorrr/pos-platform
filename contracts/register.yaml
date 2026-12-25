@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: Register API
+  version: "1"
+  description: |
+    What a till says to the server. A till keeps working without a network, so almost everything it does reaches the
+    server later, as entries of its journal. Only three things need the network at that moment: enrolment, looking up
+    another till's sale, and spending loyalty points.
+
+    Money is whole cents. Rates are millionths: 8.875% is 88750.
+servers:
+  - url: /api/register/v1
+security:
+  - registerToken: []
+tags:
+  - name: Enrolment
+paths:
+  /enrolment:
+    post:
+      tags: [Enrolment]
+      operationId: enrol
+      summary: Turn a one-time code into the till's own token
+      description: The code comes from the back office, works once and for 30 minutes. The token is shown only here.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnrolmentRequest" }
+      responses:
+        "201":
+          description: The till belongs to a store now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Enrolment" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /state:
+    get:
+      tags: [Enrolment]
+      operationId: getState
+      summary: Where this till stands, and the settings of its store
+      description: |
+        A till asks this at the start of every round of its synchronisation: which entry comes next, and whether there
+        are new prices. The back office sees from it which tills are online.
+      responses:
+        "200":
+          description: The state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterState" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+components:
+  securitySchemes:
+    registerToken:
+      type: http
+      scheme: bearer
+  schemas:
+    EnrolmentRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$", example: K7QF-42MD-XW3A }
+    Enrolment:
+      type: object
+      required: [token, state]
+      properties:
+        token: { type: string }
+        state: { $ref: "#/components/schemas/RegisterState" }
+    RegisterState:
+      type: object
+      required:
+        - merchantId
+        - merchantName
+        - registerId
+        - registerName
+        - lastSeq
+        - priceBookVersion
+        - store
+        - pointsPerDollar
+        - receiptsAddress
+      properties:
+        merchantId: { type: string, format: uuid }
+        merchantName: { type: string }
+        registerId: { type: string, format: uuid }
+        registerName: { type: string }
+        lastSeq:
+          type: integer
+          format: int64
+          description: The last journal entry the server has. A replacement till goes on from here
+        priceBookVersion: { type: integer, format: int64 }
+        store: { $ref: "#/components/schemas/RegisterStore" }
+        pointsPerDollar: { type: integer, format: int32 }
+        receiptsAddress:
+          type: string
+          description: With a slash and a receipt's code behind it, this is where the customer finds the receipt
+          example: https://receipts.example.com/01a2a39b-a2f9-7c91-87f9-7ea55a79c7d3
+    RegisterStore:
+      type: object
+      required: [storeId, name, address, timeZone, cashRounding]
+      properties:
+        storeId: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        timeZone: { type: string, example: America/New_York }
+        cashRounding: { $ref: "common.yaml#/components/schemas/CashRounding" }

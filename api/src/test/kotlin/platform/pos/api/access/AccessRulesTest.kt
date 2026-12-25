@@ -24,6 +24,7 @@ class AccessRulesTest : ApiTest() {
     }
 
     private val mine by lazy { Shop(http) }
+    private val myTill by lazy { mine.till() }
     private val theirs by lazy { Belongings(Shop(http)) }
 
     /** One of everything that has an id. */
@@ -31,13 +32,13 @@ class AccessRulesTest : ApiTest() {
         val ids: Map<String, String>
 
         init {
-            val till = shop.owner.post("/registers", mapOf("storeId" to shop.storeId, "name" to "Front"))
+            val till = shop.till()
             shop.manager()
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
                     .first { it["role"].asString() == "MANAGER" }["userId"].asString(),
                 "storeId" to shop.storeId,
-                "registerId" to till["register"]["registerId"].asString(),
+                "registerId" to till.registerId,
             )
         }
     }
@@ -98,6 +99,23 @@ class AccessRulesTest : ApiTest() {
         assertThat(answer.status).describedAs("${answer.body}").isEqualTo(404)
     }
 
+    @ParameterizedTest
+    @MethodSource("registerOperations")
+    fun `a till needs its token`(operation: Operation) {
+        val path = path(operation, theirs.ids)
+        val body = body(operation, theirs.ids)
+
+        assertThat(http.Till(null).send(operation.method, path, body).status).isEqualTo(401)
+        assertThat(http.Till("x".repeat(43)).send(operation.method, path, body).status).isEqualTo(401)
+    }
+
+    @Test
+    fun `a till is nobody in the office, and an owner is no till`() {
+        assertThat(http.Till(null).send("GET", "/../../office/v1/users", null).status).isIn(400, 401)
+        val cookies = mine.owner.cookies.cookieStore.cookies.joinToString("; ") { "$it" }
+        assertThat(http.send("GET", "/api/register/v1/state", mapOf("Cookie" to cookies)).status).isEqualTo(401)
+    }
+
     @Test
     fun `whatever is not in the contracts is closed`(
         @Autowired @Qualifier("requestMappingHandlerMapping") routes: RequestMappingHandlerMapping,
@@ -106,6 +124,7 @@ class AccessRulesTest : ApiTest() {
             .flatMap { route -> route.methodsCondition.methods.flatMap { m -> route.patternValues.map { "$m $it" } } }
             .filter { "/api/" in it }.toSet()
         val described = operations("office").map { "${it.method} /api/office/v1${it.path}" } +
+            operations("register").map { "${it.method} /api/register/v1${it.path}" } +
             "GET /api/health"
 
         assertThat(served).containsExactlyInAnyOrderElementsOf(described)
@@ -117,6 +136,9 @@ class AccessRulesTest : ApiTest() {
     companion object {
         @JvmStatic
         fun officeOperations() = operations("office").filterNot { it.isOpen }
+
+        @JvmStatic
+        fun registerOperations() = operations("register").filterNot { it.isOpen }
 
         @JvmStatic
         fun operationsWithId() = officeOperations().filter { "Id}" in it.path }

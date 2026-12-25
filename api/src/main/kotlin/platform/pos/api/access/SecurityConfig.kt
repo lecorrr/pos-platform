@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.dao.DataAccessException
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod.GET
 import org.springframework.http.HttpMethod.POST
 import org.springframework.http.HttpStatus
@@ -18,6 +19,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.config.annotation.web.ExceptionHandlingDsl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
+import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.core.context.SecurityContextImpl
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
@@ -38,6 +40,31 @@ import tools.jackson.databind.json.JsonMapper
 class SecurityConfig(private val json: JsonMapper) {
     @Bean
     @Order(1)
+    fun tills(
+        http: HttpSecurity,
+        tokens: RegisterTokens,
+        handlerExceptionResolver: HandlerExceptionResolver,
+    ): SecurityFilterChain {
+        http {
+            securityMatcher("/api/register/**")
+            // The till adds its token itself. A browser does not do that for a page of somebody else.
+            csrf { disable() }
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
+            authorizeHttpRequests {
+                authorize(POST, "/api/register/v1/enrolment", permitAll)
+                authorize("/api/register/v1/**", authenticated)
+                authorize(anyRequest, denyAll)
+            }
+            addFilterBefore<AuthorizationFilter>(
+                PrincipalFilter(handlerExceptionResolver) { bearerToken(it)?.let(tokens::find) },
+            )
+            exceptionHandling { answersAsProblems() }
+        }
+        return http.build()
+    }
+
+    @Bean
+    @Order(2)
     fun office(
         http: HttpSecurity,
         sessions: OfficeSessions,
@@ -63,7 +90,7 @@ class SecurityConfig(private val json: JsonMapper) {
 
     /** Health and metrics have a port of their own, which only the load balancer and Prometheus reach. */
     @Bean
-    @Order(2)
+    @Order(3)
     fun actuator(http: HttpSecurity): SecurityFilterChain {
         http {
             securityMatcher(EndpointRequest.toAnyEndpoint())
@@ -73,7 +100,7 @@ class SecurityConfig(private val json: JsonMapper) {
     }
 
     @Bean
-    @Order(3)
+    @Order(4)
     fun everythingElse(http: HttpSecurity): SecurityFilterChain {
         http {
             authorizeHttpRequests {
@@ -107,6 +134,9 @@ class SecurityConfig(private val json: JsonMapper) {
         contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
         outputStream.use { json.writeValue(it, problemOf(status, code, detail)) }
     }
+
+    private fun bearerToken(request: HttpServletRequest): String? =
+        request.getHeader(HttpHeaders.AUTHORIZATION)?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")
 }
 
 /** Puts the caller into the security context, and their ids into every line that is logged for the request. */

@@ -28,7 +28,7 @@ dependencies {
 
 // The contracts are the source: interfaces and data classes come from them at every build.
 val contracts =
-    listOf("office").map { contract ->
+    listOf("register", "office").map { contract ->
         tasks.register<GenerateTask>("generate${contract.replaceFirstChar(Char::uppercase)}Contract") {
             generatorName = "kotlin-spring"
             inputSpec = rootProject.file("contracts/$contract.yaml")

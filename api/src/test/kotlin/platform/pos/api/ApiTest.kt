@@ -54,6 +54,8 @@ abstract class ApiTest {
     }
 
     companion object {
+        const val RECEIPTS_ADDRESS = "https://receipts.example.com"
+
         @JvmStatic
         @DynamicPropertySource
         fun properties(registry: DynamicPropertyRegistry) {
@@ -63,6 +65,7 @@ abstract class ApiTest {
                 "POS_DB_PASSWORD" to TestDatabase.APP_PASSWORD,
                 "POS_SECURE_COOKIES" to "false",
                 "POS_PROXIES" to "1",
+                "POS_RECEIPTS_ADDRESS" to RECEIPTS_ADDRESS,
                 "management.server.port" to "0",
             ).forEach { (name, value) -> registry.add(name) { value } }
         }

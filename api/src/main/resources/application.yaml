@@ -81,3 +81,5 @@ pos:
   # CloudFront and the load balancer.
   client-network:
     proxies: ${POS_PROXIES:2}
+  receipts:
+    address: ${POS_RECEIPTS_ADDRESS}

@@ -4,15 +4,21 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.OfficePrincipal
+import platform.pos.api.access.RegisterPrincipal
 import platform.pos.api.access.RegisterTokens
 import platform.pos.api.contract.office.EnrolmentCodeDto
 import platform.pos.api.contract.office.RegisterInfoDto
 import platform.pos.api.contract.office.RegisterRequestDto
 import platform.pos.api.contract.office.StoreDto
 import platform.pos.api.contract.office.StoreRequestDto
+import platform.pos.api.contract.register.CashRoundingDto
+import platform.pos.api.contract.register.EnrolmentDto
+import platform.pos.api.contract.register.RegisterStateDto
+import platform.pos.api.contract.register.RegisterStoreDto
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
+import platform.pos.api.platform.ReceiptPages
 import platform.pos.api.platform.all
 import platform.pos.api.platform.one
 import platform.pos.api.platform.oneOrNull
@@ -26,6 +32,7 @@ class Stores(
     private val db: JdbcClient,
     private val transactions: MerchantTransactions,
     private val tokens: RegisterTokens,
+    private val receipts: ReceiptPages,
     private val audit: AuditLog,
 ) {
     fun list(caller: OfficePrincipal): List<StoreDto> = transactions.read(caller.merchantId) {
@@ -89,6 +96,62 @@ class Stores(
     private fun register(registerId: UUID): RegisterInfoDto =
         db.sql("$REGISTER WHERE register_id = :register", "register" to registerId).oneOrNull()
             ?: throw ApiProblem.notFound("register")
+
+    fun enrol(code: String): EnrolmentDto {
+        val till = tokens.redeemCode(code) ?: throw ApiProblem.notFound("enrolment code")
+        return transactions.write(till.merchantId) {
+            val token = tokens.issue(till)
+            audit.add(till.merchantId, null, "register-enrolled", till.registerId)
+            EnrolmentDto(token, readState(till))
+        }
+    }
+
+    /** Every till asks this twice a minute. The office sees from it which tills are online. */
+    fun state(caller: RegisterPrincipal): RegisterStateDto = transactions.write(caller.merchantId) {
+        // Not a write at every request.
+        db.sql(
+            """
+            UPDATE registers SET last_seen_at = now()
+            WHERE register_id = :register AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')
+            """,
+            "register" to caller.registerId,
+        ).update()
+        readState(caller)
+    }
+
+    private fun readState(till: RegisterPrincipal): RegisterStateDto {
+        val sql = """
+            SELECT merchants.name AS merchant_name, registers.name AS register_name, last_seq, price_book_version,
+                   points_per_dollar, store_id, stores.name AS store_name, address, time_zone, cash_rounding
+            FROM registers JOIN stores USING (merchant_id, store_id) JOIN merchants USING (merchant_id)
+            WHERE register_id = :register
+        """
+        val row = db.sql(sql, "register" to till.registerId).one<StateRow>()
+        return RegisterStateDto(
+            merchantId = till.merchantId,
+            merchantName = row.merchantName,
+            registerId = till.registerId,
+            registerName = row.registerName,
+            lastSeq = row.lastSeq,
+            priceBookVersion = row.priceBookVersion,
+            pointsPerDollar = row.pointsPerDollar,
+            store = RegisterStoreDto(row.storeId, row.storeName, row.address, row.timeZone, row.cashRounding),
+            receiptsAddress = receipts.of(till.merchantId),
+        )
+    }
+
+    private data class StateRow(
+        val merchantName: String,
+        val registerName: String,
+        val lastSeq: Long,
+        val priceBookVersion: Long,
+        val pointsPerDollar: Int,
+        val storeId: UUID,
+        val storeName: String,
+        val address: String,
+        val timeZone: String,
+        val cashRounding: CashRoundingDto,
+    )
 
     private fun <T> orConflict(detail: String, work: () -> T): T = try {
         work()
