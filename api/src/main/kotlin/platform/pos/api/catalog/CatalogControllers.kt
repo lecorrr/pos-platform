@@ -10,7 +10,10 @@ import platform.pos.api.contract.office.ProductPageDto
 import platform.pos.api.contract.office.PromotionRequestDto
 import platform.pos.api.contract.office.RunningPromotionDto
 import platform.pos.api.contract.office.StoreTaxesDto
+import platform.pos.api.contract.register.PriceBookApi
+import platform.pos.api.contract.register.PriceBookChangesDto
 import platform.pos.api.platform.OFFICE_API
+import platform.pos.api.platform.REGISTER_API
 import java.util.UUID
 
 @RestController
@@ -37,4 +40,11 @@ class CatalogController(private val catalog: Catalog, private val principal: Cur
 
     override fun setTaxes(storeId: UUID, storeTaxesDto: StoreTaxesDto): PriceBookChangeDto =
         catalog.setTaxes(principal.office(), storeId, storeTaxesDto)
+}
+
+@RestController
+@RequestMapping(REGISTER_API)
+class PriceBookController(private val changes: PriceBookChanges, private val principal: CurrentPrincipal) :
+    PriceBookApi {
+    override fun getPriceBook(since: Long): PriceBookChangesDto = changes.since(principal.register(), since)
 }

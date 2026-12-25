@@ -14,6 +14,7 @@ security:
   - registerToken: []
 tags:
   - name: Enrolment
+  - name: PriceBook
 paths:
   /enrolment:
     post:
@@ -48,6 +49,24 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RegisterState" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+  /price-book:
+    get:
+      tags: [PriceBook]
+      operationId: getPriceBook
+      summary: Everything that changed since the version the till has
+      parameters:
+        - name: since
+          in: query
+          description: The version the till has, or 0 for a new one
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: The changes. With nothing new, the lists are empty and the version is the same
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceBookChanges" }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
 components:
   securitySchemes:
@@ -103,3 +122,48 @@ components:
         address: { type: string }
         timeZone: { type: string, example: America/New_York }
         cashRounding: { $ref: "common.yaml#/components/schemas/CashRounding" }
+    PriceBookChanges:
+      type: object
+      required: [version, complete, products, retiredProductIds, promotions, retiredPromotionIds, taxCategories]
+      properties:
+        version: { type: integer, format: int64 }
+        complete:
+          type: boolean
+          description: |
+            True when this is the whole price book and not only the changes. The till then drops what it has. That
+            happens for a new till, and after the server was restored from a backup and does not know the till's version
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/PricedProduct" }
+        retiredProductIds:
+          type: array
+          items: { type: string, format: uuid }
+        promotions:
+          type: array
+          items: { $ref: "common.yaml#/components/schemas/Promotion" }
+        retiredPromotionIds:
+          type: array
+          items: { type: string, format: uuid }
+        taxCategories:
+          type: array
+          description: All of the store's categories, not only changed ones. Empty when nothing changed at all
+          items: { $ref: "#/components/schemas/StoreTaxCategory" }
+    PricedProduct:
+      type: object
+      required: [productId, sku, name, taxCategory, priceCents]
+      properties:
+        productId: { type: string, format: uuid }
+        sku: { type: string }
+        barcode: { type: string }
+        name: { type: string }
+        taxCategory: { type: string }
+        priceCents: { type: integer, format: int64 }
+    StoreTaxCategory:
+      type: object
+      required: [name, rateMillionths]
+      properties:
+        name: { type: string }
+        rateMillionths:
+          type: integer
+          format: int32
+          description: The rates of all jurisdictions added up; 0 is exempt

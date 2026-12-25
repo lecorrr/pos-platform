@@ -60,6 +60,18 @@ components:
     CashRounding:
       type: string
       enum: [NONE, NEAREST_NICKEL]
+    Promotion:
+      type: object
+      description: "PERCENT_OFF has a rate; MULTI_BUY, such as 3 for $5, has a group"
+      required: [promotionId, productId, name, kind]
+      properties:
+        promotionId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/PromotionKind" }
+        rateMillionths: { type: integer, format: int32 }
+        groupSize: { type: integer, format: int32 }
+        groupPriceCents: { type: integer, format: int64 }
     PromotionKind:
       type: string
       enum: [PERCENT_OFF, MULTI_BUY]
