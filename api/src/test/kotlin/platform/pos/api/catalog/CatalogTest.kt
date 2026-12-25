@@ -2,6 +2,8 @@ package platform.pos.api.catalog
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.TestHttp
@@ -69,8 +71,9 @@ class CatalogTest : ApiTest() {
 
         val parameter = shop.owner.get("/products?limit=100000")
         val field = shop.save(product("A", price = -1))
+        val shape = shop.owner.post("/promotions", listOf("not", "an", "object"))
 
-        assertThat(listOf(parameter, field)).allMatch { it.status == 400 && it.code == "bad-request" }
+        assertThat(listOf(parameter, field, shape)).allMatch { it.status == 400 && it.code == "bad-request" }
         assertThat(parameter["detail"].asString()).contains("limit")
         assertThat(field["detail"].asString()).contains("priceCents")
     }
@@ -93,6 +96,64 @@ class CatalogTest : ApiTest() {
         assertThat(shop.owner.get("/products?search=100%25")["items"].single()["sku"].asString()).isEqualTo("CUP")
         assertThat(shop.owner.get("/products?search=%25%25")["items"]).describedAs("no wildcards").isEmpty()
         assertThat(shop.owner.get("/products?after=nonsense").status).isEqualTo(400)
+    }
+
+    @Test
+    fun `a retired product disappears together with its promotions`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val sale = mapOf("productId" to mug, "name" to "Half", "kind" to "PERCENT_OFF", "rateMillionths" to 500_000)
+        assertThat(shop.owner.post("/promotions", sale).status).isEqualTo(201)
+
+        assertThat(shop.owner.delete("/products/$mug")["changed"].asInt()).isEqualTo(2)
+
+        assertThat(shop.owner.get("/products")["items"]).isEmpty()
+        assertThat(shop.owner.get("/promotions").body).isEmpty()
+        assertThat(shop.owner.delete("/products/$mug").status).isEqualTo(404)
+        assertThat(shop.owner.post("/promotions", sale).status).isEqualTo(404)
+    }
+
+    @Test
+    fun `a promotion ends`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val threeForTwo = mapOf(
+            "productId" to mug,
+            "name" to "3 for $20",
+            "kind" to "MULTI_BUY",
+            "groupSize" to 3,
+            "groupPriceCents" to 2000,
+        )
+        val promotion = shop.owner.post("/promotions", threeForTwo)["promotionId"].asString()
+        // A product with a new price is still the same product.
+        shop.product("Mug", 1200)
+        val running = shop.owner.get("/promotions").body.single()
+        assertThat(running["name"].asString()).isEqualTo("3 for $20")
+        assertThat(running["productName"].asString()).isEqualTo("Mug")
+
+        assertThat(shop.owner.delete("/promotions/$promotion").status).isEqualTo(200)
+
+        assertThat(shop.owner.get("/promotions").body).isEmpty()
+        assertThat(shop.owner.delete("/promotions/$promotion").status).isEqualTo(404)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"kind":"PERCENT_OFF"}""",
+            """{"kind":"PERCENT_OFF","rateMillionths":100000,"groupSize":3}""",
+            """{"kind":"PERCENT_OFF","rateMillionths":1000001}""",
+            """{"kind":"MULTI_BUY","groupSize":3}""",
+            """{"kind":"MULTI_BUY","groupSize":1,"groupPriceCents":100}""",
+            """{"kind":"MULTI_BUY","groupSize":3,"groupPriceCents":100,"rateMillionths":1}""",
+        ],
+    )
+    fun `a promotion has the fields of its kind`(fields: String) {
+        val shop = Shop(http)
+        val mug = shop.product("Mug", 1000)
+        val request = """{"productId":"$mug","name":"Odd",${fields.removePrefix("{")}"""
+
+        assertThat(shop.owner.post("/promotions", request).status).isEqualTo(400)
     }
 
     @Test

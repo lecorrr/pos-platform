@@ -8,6 +8,9 @@ import platform.pos.api.contract.office.PriceBookChangeDto
 import platform.pos.api.contract.office.ProductDto
 import platform.pos.api.contract.office.ProductInputDto
 import platform.pos.api.contract.office.ProductPageDto
+import platform.pos.api.contract.office.PromotionKindDto
+import platform.pos.api.contract.office.PromotionRequestDto
+import platform.pos.api.contract.office.RunningPromotionDto
 import platform.pos.api.contract.office.StoreTaxesDto
 import platform.pos.api.contract.office.TaxCategoryDto
 import platform.pos.api.contract.office.TaxRateDto
@@ -91,12 +94,69 @@ class Catalog(
 
     fun retireProduct(caller: OfficePrincipal, productId: UUID): PriceBookChangeDto =
         change(caller, "product-retired") { version ->
+            val promotions = end("promotions", "product_id", listOf(productId), version)
             if (endProducts(listOf(productId), version) == 0) throw ApiProblem.notFound("product")
-            1
+            promotions + 1
         }
 
     private fun endProducts(productIds: List<UUID>, version: Long): Int =
         end("products", "product_id", productIds, version)
+
+    fun listPromotions(caller: OfficePrincipal): List<RunningPromotionDto> = transactions.read(caller.merchantId) {
+        db.sql("$RUNNING_PROMOTION ORDER BY products.name, promotions.name, promotion_id").all()
+    }
+
+    fun startPromotion(caller: OfficePrincipal, request: PromotionRequestDto): RunningPromotionDto {
+        requireFieldsOfKind(request)
+        val promotionId = UUID.randomUUID()
+        change(caller, "promotion-started") { version ->
+            db.sql(
+                "SELECT product_id FROM products WHERE product_id = :product AND upper_inf(versions)",
+                "product" to request.productId,
+            ).oneOrNull<UUID>() ?: throw ApiProblem.notFound("product")
+            val sql = """
+                INSERT INTO promotions (merchant_id, promotion_id, versions, product_id, name, kind, rate_millionths,
+                                        group_size, group_price_cents)
+                VALUES (:merchant, :promotion, int8range(:version, NULL), :product, :name, :kind, :rate, :size, :price)
+            """
+            db.sql(
+                sql,
+                "merchant" to caller.merchantId,
+                "promotion" to promotionId,
+                "version" to version,
+                "product" to request.productId,
+                "name" to request.name,
+                "kind" to request.kind.name,
+                "rate" to request.rateMillionths,
+                "size" to request.groupSize,
+                "price" to request.groupPriceCents,
+            ).update()
+        }
+        return transactions.read(caller.merchantId) {
+            db.sql("$RUNNING_PROMOTION AND promotion_id = :promotion", "promotion" to promotionId).one()
+        }
+    }
+
+    private fun requireFieldsOfKind(request: PromotionRequestDto) {
+        val group = listOfNotNull(request.groupSize, request.groupPriceCents).size
+        val fits =
+            when (request.kind) {
+                PromotionKindDto.PERCENT_OFF -> request.rateMillionths != null && group == 0
+                PromotionKindDto.MULTI_BUY -> request.rateMillionths == null && group == 2
+            }
+        if (!fits) {
+            throw ApiProblem.badRequest(
+                "PERCENT_OFF needs a rate and nothing else, MULTI_BUY a group size and a group price",
+            )
+        }
+    }
+
+    fun endPromotion(caller: OfficePrincipal, promotionId: UUID): PriceBookChangeDto =
+        change(caller, "promotion-ended") { version ->
+            val ended = end("promotions", "promotion_id", listOf(promotionId), version)
+            if (ended == 0) throw ApiProblem.notFound("promotion")
+            ended
+        }
 
     fun taxes(caller: OfficePrincipal, storeId: UUID): StoreTaxesDto = transactions.read(caller.merchantId) {
         requireStore(storeId)
@@ -213,5 +273,11 @@ class Catalog(
 
     private companion object {
         const val PRODUCT = "SELECT product_id, sku, barcode, name, tax_category, price_cents FROM products"
+        const val RUNNING_PROMOTION = """
+            SELECT promotion_id, product_id, products.name AS product_name, promotions.name, kind, rate_millionths,
+                   group_size, group_price_cents
+            FROM promotions JOIN products USING (merchant_id, product_id)
+            WHERE upper_inf(promotions.versions) AND upper_inf(products.versions)
+        """
     }
 }

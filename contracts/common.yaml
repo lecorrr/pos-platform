@@ -60,3 +60,6 @@ components:
     CashRounding:
       type: string
       enum: [NONE, NEAREST_NICKEL]
+    PromotionKind:
+      type: string
+      enum: [PERCENT_OFF, MULTI_BUY]

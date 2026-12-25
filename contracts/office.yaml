@@ -254,6 +254,47 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PriceBookChange" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /promotions:
+    get:
+      tags: [Catalog]
+      operationId: listPromotions
+      responses:
+        "200":
+          description: The promotions that run now
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RunningPromotion" }
+    post:
+      tags: [Catalog]
+      operationId: startPromotion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PromotionRequest" }
+      responses:
+        "201":
+          description: It runs from the next price book on
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunningPromotion" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /promotions/{promotionId}:
+    delete:
+      tags: [Catalog]
+      operationId: endPromotion
+      parameters:
+        - { name: promotionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: What changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceBookChange" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
   /stores/{storeId}/taxes:
     get:
       tags: [Catalog]
@@ -442,6 +483,28 @@ components:
       properties:
         version: { type: integer, format: int64 }
         changed: { type: integer, format: int32, description: "How many products, promotions or rates changed" }
+    PromotionRequest:
+      type: object
+      required: [productId, name, kind]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { $ref: "common.yaml#/components/schemas/PromotionKind" }
+        rateMillionths: { type: integer, format: int32, minimum: 1, maximum: 1000000 }
+        groupSize: { type: integer, format: int32, minimum: 2, maximum: 100 }
+        groupPriceCents: { $ref: "common.yaml#/components/schemas/Cents" }
+    RunningPromotion:
+      type: object
+      required: [promotionId, productId, productName, name, kind]
+      properties:
+        promotionId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        name: { type: string }
+        kind: { $ref: "common.yaml#/components/schemas/PromotionKind" }
+        rateMillionths: { type: integer, format: int32 }
+        groupSize: { type: integer, format: int32 }
+        groupPriceCents: { type: integer, format: int64 }
     StoreTaxes:
       type: object
       required: [categories]

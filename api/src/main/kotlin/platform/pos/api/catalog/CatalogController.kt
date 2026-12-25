@@ -7,6 +7,8 @@ import platform.pos.api.contract.office.CatalogApi
 import platform.pos.api.contract.office.PriceBookChangeDto
 import platform.pos.api.contract.office.ProductListDto
 import platform.pos.api.contract.office.ProductPageDto
+import platform.pos.api.contract.office.PromotionRequestDto
+import platform.pos.api.contract.office.RunningPromotionDto
 import platform.pos.api.contract.office.StoreTaxesDto
 import platform.pos.api.platform.OFFICE_API
 import java.util.UUID
@@ -22,6 +24,14 @@ class CatalogController(private val catalog: Catalog, private val principal: Cur
 
     override fun retireProduct(productId: UUID): PriceBookChangeDto =
         catalog.retireProduct(principal.office(), productId)
+
+    override fun listPromotions(): List<RunningPromotionDto> = catalog.listPromotions(principal.office())
+
+    override fun startPromotion(promotionRequestDto: PromotionRequestDto): RunningPromotionDto =
+        catalog.startPromotion(principal.office(), promotionRequestDto)
+
+    override fun endPromotion(promotionId: UUID): PriceBookChangeDto =
+        catalog.endPromotion(principal.office(), promotionId)
 
     override fun getTaxes(storeId: UUID): StoreTaxesDto = catalog.taxes(principal.office(), storeId)
 
