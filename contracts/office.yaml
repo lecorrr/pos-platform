@@ -22,6 +22,7 @@ tags:
   - name: Discrepancies
   - name: Quarantine
   - name: Settlements
+  - name: Reports
 paths:
   /session:
     post:
@@ -487,6 +488,41 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SettlementUpload" }
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+  /reports/daily-sales:
+    get:
+      tags: [Reports]
+      operationId: getDailySales
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "200":
+          description: One row per day with sales or refunds
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DailySales" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+  /reports/top-products:
+    get:
+      tags: [Reports]
+      operationId: getTopProducts
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/StoreId"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Products by what they brought in, refunds taken off
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProductSales" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
 components:
   securitySchemes:
     session:
@@ -873,3 +909,23 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Settlement" }
         next: { type: string }
+    DailySales:
+      type: object
+      required: [day, sales, netCents, taxCents, refundNetCents, refundTaxCents, cashCents, cardCents]
+      properties:
+        day: { type: string, format: date }
+        sales: { type: integer, format: int64, description: How many }
+        netCents: { type: integer, format: int64 }
+        taxCents: { type: integer, format: int64 }
+        refundNetCents: { type: integer, format: int64 }
+        refundTaxCents: { type: integer, format: int64 }
+        cashCents: { type: integer, format: int64, description: What came in minus what went back }
+        cardCents: { type: integer, format: int64 }
+    ProductSales:
+      type: object
+      required: [productId, name, quantity, netCents]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        quantity: { type: integer, format: int64 }
+        netCents: { type: integer, format: int64 }
