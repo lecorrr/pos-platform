@@ -153,6 +153,34 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
         "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /redemptions/{redemptionId}:
+    put:
+      tags: [Members]
+      operationId: redeemPoints
+      summary: Set points aside for a sale that is about to happen
+      description: |
+        The till chooses the id, so repeating the request takes the points once. If the sale does not happen, the till
+        writes a REDEMPTION_CANCELLED entry into its journal and the points come back.
+      parameters:
+        - name: redemptionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RedemptionRequest" }
+      responses:
+        "200":
+          description: The points are set aside
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Redemption" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     registerToken:
@@ -411,6 +439,16 @@ components:
         shiftId: { type: string, format: uuid }
         cashier: { $ref: "#/components/schemas/Cashier" }
         countedCents: { $ref: "common.yaml#/components/schemas/Cents" }
+    RedemptionCancelled:
+      type: object
+      description: |
+        Content of a REDEMPTION_CANCELLED entry. The till also writes one when a request for points got no answer, so
+        the server may never have heard of this redemption. Then it remembers not to accept it any more.
+      required: [redemptionId, memberId, points]
+      properties:
+        redemptionId: { type: string, format: uuid }
+        memberId: { type: string, format: uuid }
+        points: { type: integer, format: int64, minimum: 1, maximum: 100000000 }
     Cashier: { type: string, minLength: 1, maxLength: 60 }
     ReceiptToken:
       type: string
@@ -441,3 +479,16 @@ components:
       properties:
         phone: { $ref: "common.yaml#/components/schemas/Phone" }
         name: { type: string, minLength: 1, maxLength: 100 }
+    RedemptionRequest:
+      type: object
+      required: [memberId, points]
+      properties:
+        memberId: { type: string, format: uuid }
+        points: { type: integer, format: int64, minimum: 1, maximum: 100000000 }
+    Redemption:
+      type: object
+      required: [redemptionId, points, pointsLeft]
+      properties:
+        redemptionId: { type: string, format: uuid }
+        points: { type: integer, format: int64 }
+        pointsLeft: { type: integer, format: int64 }

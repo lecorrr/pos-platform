@@ -8,6 +8,8 @@ import platform.pos.api.contract.register.MemberDto
 import platform.pos.api.contract.register.MemberLookupDto
 import platform.pos.api.contract.register.MemberRequestDto
 import platform.pos.api.contract.register.MembersApi
+import platform.pos.api.contract.register.RedemptionDto
+import platform.pos.api.contract.register.RedemptionRequestDto
 import platform.pos.api.platform.OFFICE_API
 import platform.pos.api.platform.REGISTER_API
 import java.util.UUID
@@ -22,6 +24,9 @@ class MembersController(private val members: Members, private val principal: Cur
 
     override fun joinMember(memberRequestDto: MemberRequestDto): MemberDto =
         members.join(principal.register(), memberRequestDto)
+
+    override fun redeemPoints(redemptionId: UUID, redemptionRequestDto: RedemptionRequestDto): RedemptionDto =
+        members.redeem(principal.register(), redemptionId, redemptionRequestDto)
 }
 
 @RestController

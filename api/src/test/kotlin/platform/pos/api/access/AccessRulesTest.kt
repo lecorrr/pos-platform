@@ -57,6 +57,7 @@ class AccessRulesTest : ApiTest() {
                 "memberId" to member["memberId"].asString(),
                 "discrepancyId" to shop.discrepancies().single()["discrepancyId"].asString(),
                 "receiptToken" to sale["receiptToken"].toString(),
+                "redemptionId" to "${UUID.randomUUID()}",
             )
         }
     }
@@ -82,6 +83,8 @@ class AccessRulesTest : ApiTest() {
         "POST /discrepancies/{discrepancyId}/closing" -> mapOf("note" to "Looked at it")
 
         "POST /members/lookup" -> mapOf("phone" to "+12125550123")
+
+        "PUT /redemptions/{redemptionId}" -> mapOf("memberId" to ids["memberId"], "points" to 1)
 
         "GET /users", "GET /stores", "GET /registers" -> null
 
@@ -146,6 +149,8 @@ class AccessRulesTest : ApiTest() {
         val ids = theirs.ids
 
         assertThat(myTill.api.get("/sales/${ids["receiptToken"]}").status).isEqualTo(404)
+        val redemption = mapOf("memberId" to ids["memberId"], "points" to 1)
+        assertThat(myTill.api.put("/redemptions/${UUID.randomUUID()}", redemption).status).isEqualTo(404)
     }
 
     @Test

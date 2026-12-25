@@ -7,6 +7,8 @@ import platform.pos.api.access.OfficePrincipal
 import platform.pos.api.access.RegisterPrincipal
 import platform.pos.api.contract.register.MemberDto
 import platform.pos.api.contract.register.MemberRequestDto
+import platform.pos.api.contract.register.RedemptionDto
+import platform.pos.api.contract.register.RedemptionRequestDto
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
@@ -15,7 +17,7 @@ import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
 import java.util.UUID
 
-/** Members of the loyalty programme. */
+/** Members of the loyalty programme, and setting points aside for a sale. */
 @Service
 class Members(
     private val db: JdbcClient,
@@ -43,6 +45,47 @@ class Members(
         }
     } catch (_: DuplicateKeyException) {
         throw ApiProblem.conflict("phone-in-use", "This number is a member already")
+    }
+
+    private data class Redemption(val memberId: UUID, val registerId: UUID, val points: Long, val state: String)
+
+    fun redeem(caller: RegisterPrincipal, redemptionId: UUID, request: RedemptionRequestDto): RedemptionDto =
+        transactions.write(caller.merchantId) {
+            // One redemption of a member at a time. Earning points goes on meanwhile: it only refers to the member,
+            // and this lock lets that pass.
+            db.sql(
+                "SELECT member_id FROM members WHERE member_id = :member FOR NO KEY UPDATE",
+                "member" to request.memberId,
+            ).oneOrNull<UUID>() ?: throw ApiProblem.notFound("member")
+
+            val earlier = db.sql(
+                "SELECT member_id, register_id, points, state FROM redemptions WHERE redemption_id = :redemption",
+                "redemption" to redemptionId,
+            ).oneOrNull<Redemption>()
+            if (earlier == null) {
+                hold(caller, redemptionId, request)
+            } else if (earlier != Redemption(request.memberId, caller.registerId, request.points, "HELD")) {
+                throw ApiProblem.conflict("redemption-differs", "This redemption is over, or it was a different one")
+            }
+            RedemptionDto(redemptionId, request.points, points.balance(request.memberId))
+        }
+
+    private fun hold(caller: RegisterPrincipal, redemptionId: UUID, request: RedemptionRequestDto) {
+        if (points.balance(request.memberId) < request.points) {
+            throw ApiProblem.conflict("not-enough-points", "The member does not have ${request.points} points")
+        }
+        db.sql(
+            """
+            INSERT INTO redemptions (merchant_id, redemption_id, member_id, register_id, points, state)
+            VALUES (:merchant, :redemption, :member, :register, :points, 'HELD')
+            """,
+            "merchant" to caller.merchantId,
+            "redemption" to redemptionId,
+            "member" to request.memberId,
+            "register" to caller.registerId,
+            "points" to request.points,
+        ).update()
+        points.move(caller.merchantId, request.memberId, Movement.REDEEMED, redemptionId, -request.points)
     }
 
     /** Removes what names the person. Sales and points stay, as numbers of nobody. */
