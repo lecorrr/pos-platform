@@ -10,10 +10,25 @@ output "receipts_address" {
   value = local.receipts_address
 }
 
+output "autoscaling_group" {
+  description = "For whoever has to wait until it runs the release"
+  value       = module.api.autoscaling_group_name
+}
+
+output "target_group" {
+  description = "For the containers of the local stack"
+  value       = module.api.target_group_arn
+}
+
 output "operator_function" {
   value = module.operator.function_name
 }
 
 output "schema_version" {
   value = module.operator.schema_version
+}
+
+output "api_environment" {
+  description = "For the containers of the local stack"
+  value       = module.api.environment
 }

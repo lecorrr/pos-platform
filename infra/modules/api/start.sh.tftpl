@@ -1,0 +1,41 @@
+#!/bin/bash
+# Turns a new Amazon Linux into a host for the API. It runs once, at the first start of the instance.
+# Its output is in /var/log/cloud-init-output.log.
+set -euo pipefail
+
+dnf install --assumeyes docker amazon-ecr-credential-helper
+
+# Docker gets its password for the registry from the role of the instance.
+mkdir -p /root/.docker /etc/pos
+echo '{"credHelpers": {"${registry}": "ecr-login"}}' > /root/.docker/config.json
+
+cat > /etc/pos/api.env <<'ENVIRONMENT'
+%{ for name, value in environment ~}
+${name}=${value}
+%{ endfor ~}
+ENVIRONMENT
+
+cat > /etc/systemd/system/pos-api.service <<'UNIT'
+[Unit]
+Description=POS API
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm --force pos-api
+# The network of the host, because the credentials of the instance are not handed out any further than that.
+ExecStart=/usr/bin/docker run --name pos-api --network host --env-file /etc/pos/api.env \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --log-driver awslogs --log-opt awslogs-region=${region} --log-opt awslogs-group=${log_group} \
+  ${image}
+ExecStop=/usr/bin/docker stop --time 30 pos-api
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now docker pos-api

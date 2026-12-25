@@ -27,6 +27,13 @@ misconfigurations:
       is no code behind them that a firewall could protect, and it would cost more than what it lets through.
     expired_at: 2027-12-31
 
+  - id: AWS-0095
+    paths: [infra/platform/main.tf]
+    statement: >-
+      Alarms say which queue is long, and nothing about a customer. CloudWatch could write to an encrypted topic only
+      with a key of our own.
+    expired_at: 2027-12-31
+
   - id: DS-0002
     paths: [ci/tools/Dockerfile]
     statement: >-

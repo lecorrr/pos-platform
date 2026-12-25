@@ -154,6 +154,10 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   The report uses the rates of each sale's version, not the sum of rounded amounts.
 - **Points that were spent on a sale do not come back with a refund.** The customer gets the money they
   paid. Points that the sale earned are taken back in proportion.
+- **EC2 with an Auto Scaling group, not ECS or Kubernetes.** One container per instance and one small
+  team. There is nothing to schedule, and a cluster would have to be paid for and kept up to date.
+- **No public load balancer.** CloudFront reaches it inside the network through a VPC origin. There is
+  one way in, and the firewall is on it.
 - **One NAT gateway in production**, although there are two zones. If its zone fails, nothing new starts
   and receipts wait. Tills keep selling. The second one would cost 37 dollars a month.
 - **An image with nothing in it but Java, the C library and the API.** In December 2026 the usual base

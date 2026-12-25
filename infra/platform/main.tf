@@ -22,9 +22,10 @@ locals {
     prefix = "releases/${var.release}"
   }
 
-  # The operator has the certificates of RDS beside it. The database of the emulator has no TLS.
+  # The API and the operator both have the certificates of RDS beside them. The emulator's database has no TLS.
   jdbc = "jdbc:postgresql://${module.database.address}:${module.database.port}/pos"
   tls = {
+    api      = local.https ? "?sslmode=verify-full&sslrootcert=/opt/pos/rds-ca.pem" : ""
     operator = local.https ? "?sslmode=verify-full&sslrootcert=/var/task/rds-ca.pem" : ""
   }
 
@@ -35,6 +36,10 @@ data "aws_caller_identity" "current" {}
 
 data "aws_s3_bucket" "releases" {
   bucket = "pos-${data.aws_caller_identity.current.account_id}-releases"
+}
+
+data "aws_ecr_repository" "api" {
+  name = "pos-api"
 }
 
 # Every role here has this limit, and the pipeline cannot make one without it, see infra/account.
@@ -56,6 +61,7 @@ module "database" {
   vpc_id     = module.network.vpc_id
   subnet_ids = module.network.database_subnet_ids
   clients = {
+    api      = module.api.security_group_id
     operator = module.operator.security_group_id
   }
 
@@ -110,4 +116,61 @@ module "settlements" {
   office_address = local.office_address
   https          = local.https
   is_protected   = var.is_protected
+}
+
+module "api" {
+  source = "../modules/api"
+
+  name                 = local.name
+  release              = var.release
+  schema_version       = module.operator.schema_version
+  password_version     = var.password_version
+  image                = "${data.aws_ecr_repository.api.repository_url}:${var.release}"
+  repository_arn       = data.aws_ecr_repository.api.arn
+  architecture         = var.architecture
+  instance_type        = var.instance_type
+  capacity             = var.capacity
+  working_hours        = var.working_hours
+  stand_in_addresses   = local.https ? [] : var.emulator.api_addresses
+  permissions_boundary = local.boundary
+
+  vpc_id                     = module.network.vpc_id
+  subnet_ids                 = module.network.private_subnet_ids
+  certificate_arn            = local.https ? aws_acm_certificate_validation.this.certificate_arn : null
+  database_security_group_id = module.database.security_group_id
+  receipts_queue_arn         = module.receipts.queue.arn
+
+  secret = {
+    name = module.database.app_secret_name
+    arn  = module.database.app_secret_arn
+  }
+
+  settlements = {
+    bucket_arn = module.settlements.bucket.arn
+    queue_arn  = module.settlements.queue.arn
+  }
+
+  environment = {
+    POS_DB_URL             = "${local.jdbc}${local.tls.api}"
+    POS_RECEIPTS_QUEUE     = module.receipts.queue.name
+    POS_RECEIPTS_ADDRESS   = local.receipts_address
+    POS_SETTLEMENTS_BUCKET = module.settlements.bucket.name
+    POS_SETTLEMENTS_QUEUE  = module.settlements.queue.name
+    POS_SECURE_COOKIES     = local.https
+  }
+
+  log_days         = var.log_days
+  alarm_topic_arns = [aws_sns_topic.alarms.arn]
+  is_protected     = var.is_protected
+}
+
+# Alarms go to people through this topic.
+resource "aws_sns_topic" "alarms" {
+  name = "${local.name}-alarms"
+}
+
+resource "aws_sns_topic_subscription" "email" {
+  topic_arn = aws_sns_topic.alarms.arn
+  protocol  = "email"
+  endpoint  = var.alarm_email
 }

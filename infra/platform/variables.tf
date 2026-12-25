@@ -28,6 +28,11 @@ variable "zone" {
   description = "The hosted zone that has the host"
 }
 
+variable "alarm_email" {
+  type        = string
+  description = "Who gets the alarms. AWS sends a letter first that has to be confirmed"
+}
+
 variable "architecture" {
   type        = string
   default     = "arm64"
@@ -37,6 +42,20 @@ variable "architecture" {
     condition     = contains(["arm64", "x86_64"], var.architecture)
     error_message = "arm64 or x86_64."
   }
+}
+
+variable "instance_type" {
+  type        = string
+  default     = "t4g.small"
+  description = "Of the API"
+}
+
+variable "capacity" {
+  type = object({
+    min = number
+    max = number
+  })
+  description = "How many instances of the API there are at least and at most"
 }
 
 variable "database" {
@@ -75,6 +94,12 @@ variable "password_version" {
 variable "receipt_days" {
   type    = number
   default = 730
+}
+
+variable "log_days" {
+  type        = number
+  default     = 90
+  description = "The log also holds who changed what, and that outlives the database"
 }
 
 variable "emulator" {

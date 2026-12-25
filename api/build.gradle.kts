@@ -21,6 +21,9 @@ dependencies {
     implementation(libs.bouncycastle)
     implementation(libs.spring.cloud.aws.sqs)
     implementation(libs.spring.cloud.aws.s3)
+    implementation(libs.spring.cloud.aws.secrets)
+    // Lets a developer's AWS profile assume a role
+    runtimeOnly(libs.aws.sts)
     runtimeOnly(libs.micrometer.prometheus)
     runtimeOnly(libs.postgresql)
 
