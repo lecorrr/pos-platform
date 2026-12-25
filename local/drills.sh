@@ -79,6 +79,8 @@ repair_database() {
 # The function that makes the receipts fails every time. The steps to mend it are those of the runbook.
 drill_receipts() {
   local before given_up
+  # Whatever is still waiting from before would be given up too.
+  await_receipts
   before=$(receipts_there | wc -l)
   # Ten seconds between two attempts instead of three minutes, so that nobody has to watch for a quarter of an hour.
   as_administrator aws sqs set-queue-attributes --queue-url "$(queue receipts)" --attributes VisibilityTimeout=10
