@@ -2,13 +2,17 @@ package platform.pos.api
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.security.core.userdetails.UserDetailsService
 import platform.pos.api.access.SecurityConfig
 import java.io.ByteArrayInputStream
 
 /** What matters to whoever runs the service. */
+@ExtendWith(OutputCaptureExtension::class)
 class OperationsTest : ApiTest() {
     @Test
     fun `health and metrics have a port of their own`() {
@@ -71,6 +75,19 @@ class OperationsTest : ApiTest() {
             assertThat(it.status).isEqualTo(400)
             assertThat(it.code).isEqualTo("bad-request")
         }
+    }
+
+    @Test
+    fun `the log has a copy of who changed what, which outlives the database`(output: CapturedOutput) {
+        val shop = Shop(http)
+        val till = shop.till()
+
+        assertThat(shop.owner.delete("/registers/${till.registerId}/token").status).isEqualTo(204)
+
+        val line = TestAws.eventually {
+            output.out.lines().lastOrNull { "register-locked-out" in it && till.registerId in it }
+        }
+        assertThat(line).contains("\"auditMerchant\":\"${shop.merchantId}\"", "auditUser")
     }
 
     @Test
