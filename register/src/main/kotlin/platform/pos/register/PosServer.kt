@@ -9,6 +9,7 @@ import platform.pos.register.contract.RedemptionDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.SoldSaleDto
 import java.io.IOException
+import java.time.Duration
 
 /** Nobody answered, or not our server. The till goes on without it and tries again later. */
 class Unreachable(reason: String, cause: Throwable? = null) : IOException(reason, cause)
@@ -38,4 +39,7 @@ interface PosServer {
     suspend fun join(phone: String, name: String): MemberDto
 
     suspend fun redeem(redemptionId: String, memberId: String, points: Long): RedemptionDto
+
+    /** How far the clock of the till is ahead of the server's. Null as long as nobody has answered. */
+    val clockAhead: Duration?
 }

@@ -8,11 +8,20 @@ dependencies {
     api(project(":pricing"))
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
+    implementation(libs.ktor.client.java)
+    runtimeOnly(libs.slf4j.simple)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.mock)
 }
 
 contract {
     name = "register"
     messagesPackage = "platform.pos.register.contract"
+}
+
+tasks.test {
+    // Tests run with assertions, and then coroutines switch to a debug mode in which cancelling looks different to the
+    // HTTP client. A till never runs in it.
+    systemProperty("kotlinx.coroutines.debug", "off")
 }

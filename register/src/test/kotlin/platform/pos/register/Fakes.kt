@@ -17,6 +17,7 @@ import platform.pos.register.contract.SoldSaleDto
 import platform.pos.register.contract.StoreTaxCategoryDto
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
@@ -82,6 +83,8 @@ class FakeServer : PosServer {
 
     var refusal: Refused? = null
     var isDown = false
+
+    override var clockAhead: Duration? = null
 
     private fun <T> call(answer: () -> T): T {
         calls++
