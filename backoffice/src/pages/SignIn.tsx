@@ -21,6 +21,9 @@ export function SignIn() {
           <Field label="E-mail address" name="email" type="email" autoComplete="username" required />
           <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         </Form>
+        <p className="quiet">
+          Forgotten your password? Ask an owner of your account to invite you again: that lets you choose a new one.
+        </p>
       </Page>
     </main>
   );

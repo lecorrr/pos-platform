@@ -5,6 +5,7 @@ import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
 import { SignIn } from "./pages/SignIn";
+import { Users } from "./pages/Users";
 import { useChange } from "./ui/Form";
 import { Loaded } from "./ui/Loaded";
 import { Page } from "./ui/Page";
@@ -40,6 +41,7 @@ function Office({ user }: { user: CurrentUser }) {
               </Page>
             }
           />
+          <Route path="/users" element={<Users me={user} />} />
           <Route
             path="*"
             element={
@@ -69,6 +71,8 @@ function Navigation({ user }: { user: CurrentUser }) {
     <nav aria-label="Main">
       <strong className="merchant">{user.merchantName}</strong>
       <NavLink to="/">Home</NavLink>
+      <span className="group">People</span>
+      {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
       <div className="me">
         <span>{user.name}</span>
         <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}>

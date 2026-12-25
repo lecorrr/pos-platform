@@ -1,5 +1,5 @@
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type InputHTMLAttributes, type ReactNode, useId } from "react";
+import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from "react";
 import { ErrorMessage } from "./Loaded";
 
 /** What was typed into a field, without the spaces around it. */
@@ -14,6 +14,20 @@ export function Field({ label, hint, ...input }: FieldProps) {
       <label htmlFor={id}>{label}</label>
       <input id={id} aria-describedby={hint && `${id}-hint`} title={hint} {...input} />
       {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}
+
+type ChoiceProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string };
+
+export function Choice({ label, children, ...select }: ChoiceProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} {...select}>
+        {children}
+      </select>
     </div>
   );
 }
