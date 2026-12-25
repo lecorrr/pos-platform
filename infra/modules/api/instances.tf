@@ -94,8 +94,8 @@ resource "aws_launch_template" "this" {
 
   tag_specifications {
     resource_type = "instance"
-    # The password version is here so that new passwords change the template and with it all instances: the application
-    # reads the password only when it starts.
+    # Prometheus finds the instances by their role. The password version is here so that new passwords change the
+    # template and with it all instances: the application reads the password only when it starts.
     tags = {
       Name      = "${var.name}-api"
       Role      = "api"

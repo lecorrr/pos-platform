@@ -1,0 +1,28 @@
+# Alarms go to the same topic as those of CloudWatch, so there is one place where people subscribe. The words in capital
+# letters are replaced at the start, see compose.yaml.
+route:
+  receiver: people
+  # One message about ten instances, not ten messages.
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Nobody has to get up for these.
+    - matchers: ['severity = "ticket"']
+      repeat_interval: 24h
+
+receivers:
+  - name: people
+    sns_configs:
+      - topic_arn: ALARM_TOPIC
+        sigv4: { region: AWS_REGION }
+        send_resolved: true
+        subject: '[ENVIRONMENT] {{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+        message: |
+          {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ with .Annotations.description }}{{ . }}
+          {{ end }}Runbook: {{ .Annotations.runbook }}
+          Since {{ .StartsAt.Format "2006-01-02 15:04 MST" }}
+
+          {{ end }}

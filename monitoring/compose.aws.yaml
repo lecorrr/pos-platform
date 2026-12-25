@@ -1,0 +1,23 @@
+# On the monitoring host. The numbers are on a volume that outlives the instance, and the variables come from the file
+# .env that the instance writes at its start.
+
+services:
+  prometheus:
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/aws.yaml:/etc/prometheus/prometheus.yaml:ro
+      - /data/prometheus:/prometheus
+
+  alertmanager:
+    restart: unless-stopped
+    environment:
+      ALARM_TOPIC: ${ALARM_TOPIC:?}
+      AWS_REGION: ${AWS_REGION:?}
+      POS_ENVIRONMENT: ${POS_ENVIRONMENT:?}
+    volumes:
+      - /data/alertmanager:/alertmanager
+
+  grafana:
+    restart: unless-stopped
+    volumes:
+      - /data/grafana:/var/lib/grafana

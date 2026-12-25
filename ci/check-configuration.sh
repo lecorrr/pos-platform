@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks everything that is not the code of a program: the infrastructure, the scripts and the images, and whether a
-# secret got in somewhere. It needs no account and leaves nothing behind. Part of ci/check.sh, in the container with the
-# tools.
+# Checks everything that is not the code of a program: the infrastructure, the alerts, the scripts and the images, and
+# whether a secret got in somewhere. It needs no account and leaves nothing behind. Part of ci/check.sh, in the container
+# with the tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,7 +11,7 @@ export TF_PLUGIN_CACHE_DIR=${TERRAFORM_DATA:-$work}/providers
 mkdir -p "$TF_PLUGIN_CACHE_DIR"
 
 # Terraform writes beside the configuration, so it works on a copy.
-cp -R infra "$work"
+cp -R infra monitoring "$work"
 
 # The modules with tests, and the configurations. The modules are tried with the provider that the platform has.
 modules=()
@@ -45,6 +45,16 @@ terraform_tests() {
   terraform -chdir="$1" test -no-color "${settings[@]}"
 }
 
+alerts() {
+  local file
+  for file in local aws; do
+    promtool check config --syntax-only "monitoring/prometheus/$file.yaml"
+  done
+  promtool check rules monitoring/prometheus/rules/*.yaml
+  promtool test rules monitoring/prometheus/tests/*.yaml
+  amtool check-config monitoring/alertmanager/alertmanager.yaml
+}
+
 # Whoever is woken up by an alarm is sent to a section of the runbook, so it has to be there.
 runbook() {
   local section missing=0
@@ -53,6 +63,7 @@ runbook() {
       || { echo "docs/runbook.md has no section \"$section\""; missing=1; }
   done < <(
     grep --recursive --no-filename --only-matching --perl-regexp 'Runbook: \K[^"]+' infra/modules
+    grep --recursive --no-filename --only-matching --perl-regexp '^ +runbook: \K.+' monitoring/prometheus/rules
   )
   return $missing
 }
@@ -65,6 +76,7 @@ start tflint tflint --chdir=infra --recursive --config="$PWD/infra/.tflint.hcl" 
 # Without the folders that the other checks write to at the same time: if one is gone when Trivy gets there, it gives up.
 start trivy trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml \
   --skip-dirs '**/build,**/.gradle,**/.kotlin,**/node_modules,**/dist,**/test-results,**/.terraform,.local' .
+start alerts alerts
 start scripts shellcheck --external-sources ci/*.sh local/*.sh
 start images hadolint api/Dockerfile ci/tools/Dockerfile ci/jenkins/Dockerfile local/aws/Dockerfile
 start runbook runbook

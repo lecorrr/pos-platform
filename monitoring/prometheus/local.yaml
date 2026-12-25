@@ -1,0 +1,22 @@
+# The local stack, where the containers have fixed names.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels: { environment: local }
+
+rule_files: [rules/*.yaml]
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  - job_name: api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [api-1:8081, api-2:8081]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]

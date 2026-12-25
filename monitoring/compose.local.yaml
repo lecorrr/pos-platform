@@ -1,0 +1,18 @@
+# In the local stack. Alarms go to the topic in the emulator, with the role that the monitoring host has on AWS.
+
+services:
+  prometheus:
+    volumes:
+      - ./prometheus/local.yaml:/etc/prometheus/prometheus.yaml:ro
+
+  alertmanager:
+    environment:
+      ALARM_TOPIC: arn:aws:sns:us-east-1:000000000000:pos-local-alarms
+      AWS_REGION: us-east-1
+      POS_ENVIRONMENT: pos-local
+      AWS_ENDPOINT_URL: http://aws.localhost:4566
+      # It takes on its role through this one only, and would ask the real AWS without it.
+      AWS_ENDPOINT_URL_STS: http://aws.localhost:4566
+      AWS_CONFIG_FILE: /etc/aws-config
+    volumes:
+      - ../local/monitoring-aws-config:/etc/aws-config:ro

@@ -17,7 +17,7 @@ check_page() {
   npm run --silent check
 }
 
-# Terraform, scripts, images, and a search for secrets.
+# Terraform, alerts, scripts, images, and a search for secrets.
 check_configuration() {
   docker compose --progress quiet build tools
   ci/run.sh local tools ci/check-configuration.sh

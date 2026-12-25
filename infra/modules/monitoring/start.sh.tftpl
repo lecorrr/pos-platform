@@ -1,0 +1,41 @@
+#!/bin/bash
+# Turns a new Amazon Linux into the monitoring host. It runs once, at the first start of the instance.
+set -euo pipefail
+
+compose_version=v5.8.1
+declare -A compose_sha256=(
+  [aarch64]=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+  [x86_64]=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+)
+
+dnf install --assumeyes docker
+
+plugins=/usr/libexec/docker/cli-plugins
+mkdir -p "$plugins"
+curl --fail --silent --show-error --location --output "$plugins/docker-compose" \
+  "https://github.com/docker/compose/releases/download/$compose_version/docker-compose-linux-${machine}"
+echo "$${compose_sha256[${machine}]}  $plugins/docker-compose" | sha256sum --check
+chmod +x "$plugins/docker-compose"
+
+# The volume with the numbers. Only a new one is formatted. On these instances /dev/sdf is a name for an NVMe disk.
+until [ -e /dev/sdf ]; do sleep 2; done
+blkid /dev/sdf || mkfs.xfs /dev/sdf
+mkdir -p /data
+echo '/dev/sdf /data xfs defaults,nofail 0 2' >> /etc/fstab
+mount /data
+# The users of the images of Prometheus and Alertmanager, and of Grafana.
+mkdir -p /data/prometheus /data/alertmanager /data/grafana
+chown 65534:65534 /data/prometheus /data/alertmanager
+chown 472:0 /data/grafana
+
+aws s3 cp --recursive --only-show-errors "${source}" /opt/monitoring
+cat > /opt/monitoring/.env <<'ENVIRONMENT'
+COMPOSE_FILE=compose.yaml:compose.aws.yaml
+AWS_REGION=${region}
+POS_ENVIRONMENT=${environment}
+ALARM_TOPIC=${topic_arn}
+ENVIRONMENT
+
+systemctl enable --now docker
+cd /opt/monitoring
+docker compose up --detach

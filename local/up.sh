@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts everything on this machine from nothing: the emulator, an account in it that is prepared like a real one, and
-# the platform with a release that ci/build.sh has built. See "make up".
+# Starts everything on this machine from nothing: the emulator, an account in it that is prepared like a real one, the
+# platform with a release that ci/build.sh has built, and its monitoring. See "make up".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,9 +27,15 @@ echo "== The platform, see infra/platform (about three minutes)"
 ci/publish.sh local "$release"
 ci/deploy.sh local "$release" > .local/deploy.log 2>&1 || { tail -n 40 .local/deploy.log >&2; exit 1; }
 
+echo "== The monitoring"
+docker compose --progress quiet up --detach --wait prometheus alertmanager grafana
+
 cat << 'EOF'
 
 The platform is up:
   http://pos.localhost:4566   the back office. "make demo" makes somebody who can sign in
+  http://localhost:3000       Grafana
+  http://localhost:9090       Prometheus
+  http://localhost:9093       Alertmanager
 "make down" stops it and frees the memory.
 EOF

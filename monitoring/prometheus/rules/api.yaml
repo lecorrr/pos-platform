@@ -1,0 +1,81 @@
+# Alarms that only the application itself can raise. CloudWatch watches the rest, see infra/modules/alarms.
+#
+# The promise to the shops: out of a thousand requests of their tills, 999 succeed, over 30 days. A till that fails
+# tries again later, so the promise is about sales that show up late, not about lost ones. The error budget is the one
+# request in a thousand that may fail. The two alarms below ring when it is being used up too fast, as in chapter 5 of
+# Google's Site Reliability Workbook, and the short second window makes them stop soon after the trouble does.
+
+groups:
+  - name: tills
+    rules:
+      - record: tills:errors:ratio_rate5m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*", status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*"}[5m]))
+      - record: tills:errors:ratio_rate30m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*", status=~"5.."}[30m]))
+            / sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*"}[30m]))
+      - record: tills:errors:ratio_rate1h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*", status=~"5.."}[1h]))
+            / sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*"}[1h]))
+      - record: tills:errors:ratio_rate6h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*", status=~"5.."}[6h]))
+            / sum(rate(http_server_requests_seconds_count{uri=~"/api/register/.*"}[6h]))
+
+      - alert: TillsFailFast
+        expr: tills:errors:ratio_rate1h > 14.4 * 0.001 and tills:errors:ratio_rate5m > 14.4 * 0.001
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the tills' requests failed in the last hour"
+          description: At this rate the error budget of 30 days is gone in two days.
+          runbook: The API answers with errors
+
+      - alert: TillsFailSlowly
+        expr: tills:errors:ratio_rate6h > 6 * 0.001 and tills:errors:ratio_rate30m > 6 * 0.001
+        for: 15m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the tills' requests failed in the last six hours"
+          description: At this rate the error budget of 30 days is gone in five days.
+          runbook: The API answers with errors
+
+  - name: sales
+    rules:
+      # Every one is a sale, a refund or a shift that is missing in the reports until somebody looks at it.
+      - alert: EntriesInQuarantine
+        expr: sum(increase(pos_journal_quarantined_total[30m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "Journal entries that the server could not use in the last half hour: {{ $value | humanize }}"
+          runbook: Entries in quarantine
+
+      - alert: ReceiptsAreStuck
+        expr: max(pos_outbox_oldest_seconds) > 300
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "The oldest receipt has been waiting in the outbox for {{ $value | humanizeDuration }}"
+          runbook: Messages are waiting
+
+  - name: instances
+    rules:
+      - alert: InstanceSilent
+        expr: up{job="api"} == 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} has given no metrics for five minutes"
+          runbook: An instance is silent
+
+      # Requests wait for one of the 15 connections. After three seconds they give up and the tills try again.
+      - alert: DatabaseConnectionsUsedUp
+        expr: min_over_time(hikaricp_connections_pending[5m]) > 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "Requests on {{ $labels.instance }} are waiting for a database connection"
+          runbook: The database is busy

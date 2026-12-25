@@ -190,6 +190,20 @@ module "alarms" {
   queues        = { receipts = module.receipts.queue, settlements = module.settlements.queue }
 }
 
+module "monitoring" {
+  source = "../modules/monitoring"
+
+  name                  = local.name
+  files                 = "${path.root}/../../monitoring"
+  bucket                = { name = data.aws_s3_bucket.releases.bucket, arn = data.aws_s3_bucket.releases.arn }
+  architecture          = var.architecture
+  permissions_boundary  = local.boundary
+  vpc_id                = module.network.vpc_id
+  subnet_id             = module.network.private_subnet_ids[0]
+  api_security_group_id = module.api.security_group_id
+  topic_arn             = aws_sns_topic.alarms.arn
+}
+
 # Alarms go to people through this topic.
 resource "aws_sns_topic" "alarms" {
   name = "${local.name}-alarms"

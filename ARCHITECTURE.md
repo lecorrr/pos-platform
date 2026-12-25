@@ -178,6 +178,8 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   one way in, and the firewall is on it.
 - **One NAT gateway in production**, although there are two zones. If its zone fails, nothing new starts
   and receipts wait. Tills keep selling. The second one would cost 37 dollars a month.
+- **CloudWatch for what AWS sees, Prometheus for what only the application knows.** Both report to the
+  same topic. The managed Prometheus and Grafana cost more than the small instance that runs them here.
 - **Jenkins as code, with nothing clicked together.** Its settings, jobs and plugins are files in
   `ci/jenkins`. A new machine is the same machine.
 - **An image with nothing in it but Java, the C library and the API.** In December 2026 the usual base
@@ -197,5 +199,5 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   runs PIT, and every mutant in that package has to die.
 - A new kind of discrepancy: the contract, a migration that allows it, and the package that finds it.
 - A new environment: an AWS account and two files in `environments/`.
-- A new alarm: Terraform, with the name of its section in `docs/runbook.md`. A check fails if that section is
-  missing.
+- A new alarm: Terraform or `monitoring/prometheus/rules`, with the name of its section in
+  `docs/runbook.md`. A check fails if that section is missing.

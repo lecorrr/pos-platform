@@ -1,0 +1,122 @@
+# promtool test rules, see ci/check-configuration.sh. Each alarm rings when it should and is quiet when it should be.
+rule_files: [../rules/api.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: One request in fifty fails
+    interval: 1m
+    input_series:
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/journal", status="200"}
+        values: 0+98x120
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/journal", status="503"}
+        values: 0+2x120
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: TillsFailFast
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: 2% of the tills' requests failed in the last hour
+              description: At this rate the error budget of 30 days is gone in two days.
+              runbook: The API answers with errors
+
+  - name: The trouble is over, and the fast alarm stops although the hour still looks bad
+    interval: 1m
+    input_series:
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/journal", status="200"}
+        values: 0+98x120
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/journal", status="503"}
+        values: 0+2x60 120x60
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: TillsFailFast
+        exp_alerts: []
+
+  - name: One request in a hundred over many hours
+    interval: 5m
+    input_series:
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/state", status="200"}
+        values: 0+495x100
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/state", status="500"}
+        values: 0+5x100
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: TillsFailFast
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: TillsFailSlowly
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: 1% of the tills' requests failed in the last six hours
+              description: At this rate the error budget of 30 days is gone in five days.
+              runbook: The API answers with errors
+
+  - name: The errors of the back office do not count against the promise to the tills
+    interval: 1m
+    input_series:
+      - series: http_server_requests_seconds_count{uri="/api/register/v1/journal", status="200"}
+        values: 0+100x120
+      - series: http_server_requests_seconds_count{uri="/api/office/v1/sales", status="500"}
+        values: 0+50x120
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: TillsFailFast
+        exp_alerts: []
+
+  - name: The very first entry in quarantine
+    interval: 1m
+    input_series:
+      - series: pos_journal_quarantined_total{instance="api-1:8081"}
+        values: 0x10 1x60
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EntriesInQuarantine
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EntriesInQuarantine
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "Journal entries that the server could not use in the last half hour: 1"
+              runbook: Entries in quarantine
+
+  - name: A short wait for a connection is normal, five minutes are not
+    interval: 15s
+    input_series:
+      - series: hikaricp_connections_pending{instance="api-1:8081"}
+        values: 0x20 3x4 0x20 3x60
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DatabaseConnectionsUsedUp
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: DatabaseConnectionsUsedUp
+        exp_alerts:
+          - exp_labels: { severity: page, instance: "api-1:8081" }
+            exp_annotations:
+              summary: Requests on api-1:8081 are waiting for a database connection
+              runbook: The database is busy
+
+  - name: An instance that is gone, and receipts that wait
+    interval: 1m
+    input_series:
+      - series: up{job="api", instance="api-2:8081"}
+        values: 1x5 0x20
+      - series: pos_outbox_oldest_seconds{instance="api-1:8081"}
+        values: 0+60x30
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: InstanceSilent
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: api, instance: "api-2:8081" }
+            exp_annotations:
+              summary: api-2:8081 has given no metrics for five minutes
+              runbook: An instance is silent
+      - eval_time: 15m
+        alertname: ReceiptsAreStuck
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The oldest receipt has been waiting in the outbox for 15m 0s
+              runbook: Messages are waiting

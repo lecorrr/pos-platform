@@ -1,0 +1,85 @@
+# Prometheus, Alertmanager and Grafana. What they watch and where alarms go differs: compose.local.yaml says it for the
+# local stack, whose compose.yaml includes both files, and compose.aws.yaml for the monitoring host on AWS, see
+# infra/modules/monitoring.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:9090/-/ready"]
+      start_period: 1m
+      start_interval: 2s
+      interval: 30s
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    # Alertmanager reads no environment variables, so the shell puts them in.
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        sed "s|ALARM_TOPIC|$$ALARM_TOPIC|; s|AWS_REGION|$$AWS_REGION|; s|ENVIRONMENT|$$POS_ENVIRONMENT|" \
+          /etc/alertmanager/alertmanager.yaml > /tmp/alertmanager.yaml
+        exec alertmanager --config.file=/tmp/alertmanager.yaml --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager:/alertmanager
+    ports: ["127.0.0.1:9093:9093"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:9093/-/ready"]
+      start_period: 1m
+      start_interval: 2s
+      interval: 30s
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    environment:
+      # There is no way here but from this machine, or through Session Manager on AWS. Dashboards change in the
+      # repository and not in the browser, so looking is all that anyone has to do.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/api.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Go cleans up more eagerly near this, and does not run into the limit below.
+      GOMEMLIMIT: 400MiB
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:3000/api/health"]
+      start_period: 2m
+      start_interval: 2s
+      interval: 30s
+
+volumes:
+  prometheus:
+  alertmanager:
+  grafana:

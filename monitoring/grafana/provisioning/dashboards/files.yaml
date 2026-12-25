@@ -1,0 +1,9 @@
+apiVersion: 1
+
+# What is in the repository is what everyone sees. A change is made there and not in the browser.
+providers:
+  - name: files
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

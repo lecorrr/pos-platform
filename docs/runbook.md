@@ -12,6 +12,16 @@ later, by itself. So there is time to think, and no reason to delete anything in
 
 - **Logs** are JSON. The queries below are for CloudWatch Logs Insights, group `/pos/pos-prod/api` if
   nothing else is said. Every answer of the API has an `X-Request-Id`, which is `requestId` in the log.
+- **Grafana** has the dashboard "POS API". Nobody can reach it from outside, so open a tunnel to it, which
+  needs the [plugin for Session Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
+  and then http://localhost:3000. For Prometheus it is port 9090, for Alertmanager 9093.
+
+  ```bash
+  aws ssm start-session --document-name AWS-StartPortForwardingSession \
+    --parameters '{"portNumber": ["3000"], "localPortNumber": ["3000"]}' \
+    --target "$(ci/terraform.sh $POS platform output -raw monitoring_instance)"
+  ```
+
 - **A shell on an instance**, with the application in the container `pos-api`:
 
   ```bash
@@ -20,7 +30,9 @@ later, by itself. So there is time to think, and no reason to delete anything in
 
 ## The API answers with errors
 
-More than one request in fifty fails. During a rollout this alarm also turns the rollout back.
+More than one request in fifty fails (CloudWatch), or the tills use up their error budget too fast
+(Prometheus: `TillsFailFast`, `TillsFailSlowly`). During a rollout this alarm also turns the rollout
+back.
 
 1. Which kind is it?
 
@@ -96,12 +108,13 @@ One request in a hundred takes more than two seconds, for a quarter of an hour.
    raise `instance_class`.
 3. A report: its statement is in the log of the database, group `/aws/rds/instance/pos-prod/postgresql`,
    if it took more than half a second. CloudWatch, Database Insights, shows what it waited for.
-4. All routes at once: if the processors of the instances are at their limit, the group adds some by itself,
-   up to `capacity.max`.
+4. All routes at once: look at the row "The instances" of the dashboard. If the processors are at their limit,
+   the group adds instances by itself, up to `capacity.max`.
 
 ## The database is busy
 
-It has been at its limit for a quarter of an hour.
+It has been at its limit for a quarter of an hour (CloudWatch), or requests wait for a connection
+(Prometheus: `DatabaseConnectionsUsedUp`).
 
 1. What is it doing? CloudWatch, Database Insights, has the statements by load. From a statement to the code:
    they are written out in `api/src/main/kotlin`, so search for a piece of it.
@@ -155,7 +168,8 @@ A message failed five times and is now in a second queue, where it stays for 14 
 
 ## Messages are waiting
 
-They have been waiting for a quarter of an hour.
+They have been waiting for a quarter of an hour in a queue (CloudWatch), or for five minutes in the outbox
+of the database (Prometheus: `ReceiptsAreStuck`).
 
 1. **In the outbox**, the API cannot send. The log says why:
 
@@ -173,6 +187,57 @@ They have been waiting for a quarter of an hour.
    ```
 
 3. **In the queue of the settlements**, the API reads it itself. Usually it is the database.
+
+## Entries in quarantine
+
+The server could not use an entry of a till. It is stored, and until it is applied, a sale, a refund or a
+shift is missing in the reports. The office sees it under "Discrepancies".
+
+1. What is wrong with them?
+
+   ```
+   filter message like /^Entry/ | sort @timestamp desc | limit 20
+   ```
+
+   Without a line in the log it is the content, and the page says what.
+2. **"This version of the server does not know this kind"**: a till has a newer program than the server.
+   Release the server.
+3. **"The server failed on it"**: a bug of ours. Write a test with the content of the entry, mend it,
+   release it.
+4. **"It contradicts what is stored"** or something about sums: a bug in the till, or somebody has changed
+   its files. The content of the entry shows what the till believed.
+5. After the release, the button "Try again" in the office applies it. Not before.
+
+## An instance is silent
+
+Prometheus has not reached an instance for five minutes, although it exists. The load balancer asks the
+same port, so if the instance were broken, the group would have replaced it by now.
+
+1. Is it a new one that does not get ready? Its log is in `/var/log/cloud-init-output.log`.
+2. Is it all of them? Then it is the way from the monitoring host: the security groups in
+   `infra/modules/monitoring`.
+3. If one instance stays odd, take it out. The group makes a new one.
+
+   ```bash
+   aws autoscaling terminate-instance-in-auto-scaling-group --no-should-decrement-desired-capacity \
+     --instance-id <instance>
+   ```
+
+## Monitoring is down
+
+Prometheus and Grafana are gone. No shop notices, but the alarms about quarantine and the error budget
+are gone too. Those of CloudWatch still work.
+
+1. AWS restarts an instance whose hardware fails. If that did not help, make a new one. The numbers are
+   on a volume of their own and stay.
+
+   ```bash
+   ci/terraform.sh $POS platform apply -replace=module.monitoring.aws_instance.this \
+     -var "release=$(ci/terraform.sh $POS platform output -raw release)"
+   ```
+
+2. If the new one does not come up either: `/var/log/cloud-init-output.log` on it, and
+   `docker compose ps` in `/opt/monitoring`.
 
 ## Going back to the release of before
 
@@ -271,7 +336,7 @@ meanwhile.
    ```
 
 8. **The tills hand over again** what the database has forgotten. They keep their journals for 90 days, so
-   that works for every backup there is.
+   that works for every backup there is. Watch "Journal entries" on the dashboard until it is back to normal.
 9. **What people did since then is forgotten**: who was locked out, who was removed, which passwords were
    changed. The log still has it. Do again what matters, first of all the lost tills and the people who
    have left:

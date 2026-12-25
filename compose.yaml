@@ -4,6 +4,9 @@
 
 name: pos
 
+include:
+  - path: [monitoring/compose.yaml, monitoring/compose.local.yaml]
+
 x-api: &api
   image: localhost:4566/pos-api:${POS_RELEASE:-none}
   # What the instances get from Terraform, see local/replace-instances.sh.

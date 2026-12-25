@@ -29,6 +29,10 @@ output "operator_function" {
   value = module.operator.function_name
 }
 
+output "monitoring_instance" {
+  value = module.monitoring.instance_id
+}
+
 output "schema_version" {
   value = module.operator.schema_version
 }

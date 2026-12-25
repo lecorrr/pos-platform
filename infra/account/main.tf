@@ -7,8 +7,8 @@ locals {
   account = data.aws_caller_identity.current.account_id
 }
 
-# Everything the pipeline has built and tested: the functions and the page of the back office. Images are in the
-# registry below.
+# Everything the pipeline has built and tested: the functions, the page of the back office, and the files for the
+# monitoring host. Images are in the registry below.
 resource "aws_s3_bucket" "releases" {
   bucket = "pos-${local.account}-releases"
 }

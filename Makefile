@@ -12,7 +12,7 @@ PLATFORM ?= linux/$(shell docker version --format '{{.Server.Arch}}')
 help: ## Show this
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z0-9-]+:.*## / { printf "%-20s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-up: ## Start the whole platform here: AWS in an emulator, two instances of the API
+up: ## Start the whole platform here: AWS in an emulator, two instances of the API, monitoring
 	ci/build.sh $(RELEASE) $(PLATFORM)
 	local/up.sh $(RELEASE)
 
@@ -38,7 +38,7 @@ check-code: ## The code: format, warnings, tests against a real PostgreSQL, cove
 check-page: ## The back office: contract, format, types, tests
 	ci/check.sh page
 
-check-configuration: ## Terraform, scripts, images, and a search for secrets
+check-configuration: ## Terraform, alerts, scripts, images, and a search for secrets
 	ci/check.sh configuration
 
 format: ## Format everything
