@@ -17,6 +17,8 @@ spring:
       data-source-properties:
         socketTimeout: 30
         connectTimeout: 3
+        # Before that. If only the driver hung up, the database would go on working for nobody.
+        options: -c statement_timeout=25s
         # Multi-row inserts for batches.
         reWriteBatchedInserts: true
         # The details of an error quote the row, and a row can hold a phone number. They would end up in the log.

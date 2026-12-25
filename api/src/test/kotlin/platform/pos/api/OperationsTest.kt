@@ -1,5 +1,6 @@
 package platform.pos.api
 
+import com.zaxxer.hikari.HikariDataSource
 import jakarta.servlet.http.HttpServletResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatNoException
@@ -13,6 +14,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.thread.Threading
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.core.env.Environment
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
@@ -82,6 +84,16 @@ class OperationsTest : ApiTest() {
     @Test
     fun `requests do not run on virtual threads`(@Autowired environment: Environment) {
         assertThat(Threading.VIRTUAL.isActive(environment)).isFalse()
+    }
+
+    /** The other way round the driver hangs up, and the database goes on working for nobody. */
+    @Test
+    fun `the database gives up on a query before the driver does`(@Autowired pool: HikariDataSource) {
+        val database = JdbcClient.create(pool).sql("SHOW statement_timeout").query(String::class.java).single()
+        val driver = pool.dataSourceProperties.getProperty("socketTimeout").toInt()
+
+        assertThat(database).endsWith("s").doesNotEndWith("ms")
+        assertThat(database.removeSuffix("s").toInt()).isBetween(1, driver - 1)
     }
 
     @Test
