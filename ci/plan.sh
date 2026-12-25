@@ -10,4 +10,6 @@ cd "$(dirname "$0")/.."
 # From here on in the container with the tools, see ci/run.sh.
 [ -n "${IN_TOOLS:-}" ] || exec ci/run.sh "$1" tools "ci/${0##*/}" "$@"
 mkdir -p "$PLANS"
-ci/terraform.sh "$1" platform plan -input=false -var "release=$2" "-out=$PLANS/$1-$2.tfplan"
+# A plan changes nothing, so it needs no lock, and leaves none behind when somebody stops it. If the state changes before
+# it is applied, Terraform refuses it.
+ci/terraform.sh "$1" platform plan -input=false -lock=false -var "release=$2" "-out=$PLANS/$1-$2.tfplan"

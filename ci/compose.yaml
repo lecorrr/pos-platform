@@ -8,6 +8,8 @@ services:
   tools:
     build: tools
     image: pos-tools:local
+    # Whoever is stopped hears of it. Terraform then finishes what it has begun, and unlocks its state.
+    init: true
     # Jenkins has no keys. Its machine has a role, and AWS tells who that is only to the machine itself.
     network_mode: host
     environment:

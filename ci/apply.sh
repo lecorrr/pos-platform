@@ -14,5 +14,6 @@ if [ ! -f "$plan" ]; then
   ci/plan.sh "$1" "$2"
 fi
 # Used up, whether it works or not: the next attempt has to look again.
-trap 'rm -f "$plan"' EXIT
-TF_DATA_DIR=$TERRAFORM_DATA/platform-$1 terraform -chdir=infra/platform apply -input=false "$plan"
+mv "$plan" "$PLANS/$1.used"
+# In the place of this script, which would be gone first when somebody stops them, and take Terraform with it.
+TF_DATA_DIR=$TERRAFORM_DATA/platform-$1 exec terraform -chdir=infra/platform apply -input=false "$PLANS/$1.used"

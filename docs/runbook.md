@@ -387,8 +387,8 @@ Java then writes what every thread is doing to the log and goes on.
 
 ## Terraform says that the state is locked
 
-Somebody else is deploying, or a run was cut off. Look at the time and the name in the message and ask
-them. If it was cut off:
+Somebody else is deploying, or the machine died that did. Whoever only stops a deploy gives the lock back. Look at
+the time and the name in the message and ask them. If nobody is there any more:
 
 ```bash
 ci/terraform.sh $POS platform force-unlock <id from the message>

@@ -78,6 +78,8 @@ services:
     build: ci/tools
     image: pos-tools:local
     profiles: [tools]
+    # Whoever is stopped hears of it. Terraform then finishes what it has begun, and unlocks its state.
+    init: true
     # Which passwords the database has: a drill raises the number, as you would in the tfvars of other environments.
     env_file:
       - path: .local/passwords.env
