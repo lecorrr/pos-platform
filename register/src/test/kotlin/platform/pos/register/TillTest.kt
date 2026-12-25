@@ -178,6 +178,45 @@ class TillTest {
     }
 
     @Test
+    fun `points pay for a sale, and what the cart does not need is not spent`() = runBlocking<Unit> {
+        till.sell(cart("mug" to 1), PayWith.Cash(), Loyalty("max", spendPoints = 250))
+        val sale = lastSale()
+        assertThat(sale.rewardCents to sale.netCents).isEqualTo(2_50L to 10_00L)
+        assertThat(sale.taxCents).describedAs("the store pays the reward, so it lowers the tax").isEqualTo(89)
+        assertThat(server.redeemed).containsEntry(sale.redemptionId, 250)
+
+        till.sell(cart("tea" to 1), PayWith.Cash(), Loyalty("max", spendPoints = 500))
+        val free = lastSale()
+        assertThat(server.redeemed).containsEntry(free.redemptionId, 499)
+        assertThat(free.netCents to free.tenders).isEqualTo(0L to emptyList<Any>())
+
+        till.sell(cart("tea" to 1), PayWith.Cash(), Loyalty("max"))
+        assertThat(lastSale().memberId to lastSale().redemptionId).isEqualTo("max" to null)
+        assertThat(server.kinds()).doesNotContain(Kinds.REDEMPTION_CANCELLED)
+    }
+
+    @Test
+    fun `points of a sale that did not happen are given back`() = runBlocking<Unit> {
+        val mugWithPoints: suspend (PayWith) -> Unit = { till.sell(cart("mug" to 1), it, Loyalty("max", 100)) }
+
+        server.troubles += FakeServer.Trouble.ANSWER_LOST
+        assertThat(refusal { mugWithPoints(PayWith.Cash()) }).contains("needs a network")
+        terminal.declines = true
+        assertThat(refusal { mugWithPoints(PayWith.Card) }).contains("declined")
+        assertThat(refusal { mugWithPoints(PayWith.Cash(givenCents = 1)) }).contains("missing")
+        assertThat(server.redeemed).hasSize(3)
+
+        till.sync.round()
+        assertThat(server.kinds().filter { it == Kinds.REDEMPTION_CANCELLED }).hasSize(3)
+        val cancelled = server.journal.filter { it.kind == Kinds.REDEMPTION_CANCELLED }
+        assertThat(cancelled.map { it.content["redemptionId"].toString().trim('"') })
+            .containsExactlyElementsOf(server.redeemed.keys)
+
+        // A clear no needs no undoing, but undoing it does no harm either.
+        assertThat(refusal { till.sell(cart("mug" to 1), PayWith.Cash(), Loyalty("max", 501)) }).contains("501")
+    }
+
+    @Test
     fun `a till that was never enrolled says so`(@TempDir other: Path) = runBlocking<Unit> {
         assertThat(refusal { Till.open(other, server, terminal) }).contains("Enrol")
     }

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import platform.pos.register.contract.CashMovedDto
 import platform.pos.register.contract.JournalEntryDto
+import platform.pos.register.contract.RedemptionCancelledDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.ShiftOpenedDto
 import platform.pos.register.contract.TenderDto
@@ -16,6 +17,7 @@ object Kinds {
     const val SHIFT_OPENED = "SHIFT_OPENED"
     const val CASH_MOVED = "CASH_MOVED"
     const val SHIFT_CLOSED = "SHIFT_CLOSED"
+    const val REDEMPTION_CANCELLED = "REDEMPTION_CANCELLED"
 }
 
 internal inline fun <reified T> JsonObject.read(): T = Json.decodeFromJsonElement(this)
@@ -26,7 +28,7 @@ data class OpenShift(val shiftId: String, val cashier: String, val cashCents: Lo
 /**
  * Where the till stands. It is computed from the journal and stored nowhere else, so the two cannot disagree.
  *
- * @property settled the card payments that the last entry took care of
+ * @property settled the card payments and the redemption that the last entry took care of
  */
 data class Ledger(val shift: OpenShift? = null, val settled: Set<String> = emptySet()) {
     fun after(entry: JournalEntryDto): Ledger = when (entry.kind) {
@@ -39,8 +41,11 @@ data class Ledger(val shift: OpenShift? = null, val settled: Set<String> = empty
         Kinds.CASH_MOVED -> Ledger(shift?.plus(entry.content.read<CashMovedDto>().amountCents))
 
         Kinds.SALE -> entry.content.read<SaleDto>().let {
-            Ledger(shift?.plus(it.tenders.cash()), it.tenders.references())
+            Ledger(shift?.plus(it.tenders.cash()), it.tenders.references() + setOfNotNull(it.redemptionId))
         }
+
+        Kinds.REDEMPTION_CANCELLED ->
+            Ledger(shift, setOf(entry.content.read<RedemptionCancelledDto>().redemptionId))
 
         else -> Ledger(shift)
     }

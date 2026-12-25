@@ -14,6 +14,8 @@ import platform.pos.pricing.CashRounding
 import platform.pos.pricing.PricedCart
 import platform.pos.pricing.Pricing
 import platform.pos.register.contract.CashMovedDto
+import platform.pos.register.contract.MemberDto
+import platform.pos.register.contract.RedemptionCancelledDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.SaleLineDto
@@ -28,6 +30,7 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 import kotlin.math.absoluteValue
+import kotlin.math.min
 
 /** The cashier has to do something else. The message says what is wrong. */
 class NotPossible(message: String) : RuntimeException(message)
@@ -40,14 +43,17 @@ sealed interface PayWith {
     data object Card : PayWith
 }
 
+/** @property spendPoints how many of the points to use for this sale; a point is a cent */
+data class Loyalty(val memberId: String, val spendPoints: Long = 0)
+
 /**
- * What a cashier does. It all works without a network.
+ * What a cashier does. It all works without a network, except spending points.
  *
  * Use [open].
  */
 class Till private constructor(
     directory: TillDirectory,
-    server: PosServer,
+    private val server: PosServer,
     private val terminal: CardTerminal,
     clock: Clock,
     private val disk: CoroutineDispatcher,
@@ -59,7 +65,10 @@ class Till private constructor(
      * @property cards references of card payments
      */
     @Serializable
-    private data class Unfinished(val cards: Set<String> = emptySet())
+    private data class Unfinished(
+        val cards: Set<String> = emptySet(),
+        val redemptions: Set<RedemptionCancelledDto> = emptySet(),
+    )
 
     private val shop =
         Stored(directory.shop, RegisterStateDto.serializer()) { throw NotPossible("Enrol this till first") }
@@ -83,8 +92,8 @@ class Till private constructor(
     override fun close() = journal.close()
 
     /**
-     * Everything that changes something goes through here. Card payments of a sale that did not work out are given
-     * back, now or, if the till dies, at the next start.
+     * Everything that changes something goes through here. Points and card payments of a sale that did not work out are
+     * given back, now or, if the till dies, at the next start.
      */
     private suspend fun <T> change(action: suspend () -> T): T = oneAtATime.withLock {
         withContext(disk) {
@@ -99,6 +108,9 @@ class Till private constructor(
 
     private suspend fun undoUnfinished() {
         val settled = ledger.settled
+        for (redemption in unfinished.value.redemptions) {
+            if (redemption.redemptionId !in settled) write(Kinds.REDEMPTION_CANCELLED, redemption)
+        }
         // A terminal that does not answer is asked again next time.
         val cards = unfinished.value.cards.filterTo(mutableSetOf()) { it !in settled && !isCancelled(it) }
         unfinished.replace(Unfinished(cards))
@@ -135,15 +147,18 @@ class Till private constructor(
         countedCents - shift.cashCents
     }
 
-    suspend fun sell(cart: Cart, payWith: PayWith): Receipt = change {
+    suspend fun sell(cart: Cart, payWith: PayWith, loyalty: Loyalty? = null): Receipt = change {
         val shift = needShift()
-        val priced = cart.price()
+        val redemption = loyalty?.let { setAside(it, cart.price().netCents) }
+        val priced = cart.price(rewardCents = redemption?.points ?: 0)
         val payment = pay(priced.totalCents(), payWith, terminal::charge)
         val sale = SaleDto(
             saleId = newId(),
             shiftId = shift.shiftId,
             cashier = shift.cashier,
             priceBookVersion = cart.priceBookVersion,
+            memberId = loyalty?.memberId,
+            redemptionId = redemption?.redemptionId,
             rewardCents = priced.lines.sumOf { it.rewardCents },
             lines = priced.lines.map { it.toMessage() },
             netCents = priced.netCents,
@@ -154,6 +169,29 @@ class Till private constructor(
         )
         val at = write(Kinds.SALE, sale)
         printer.print(settings, at, sale, cart.names(), payment.changeCents)
+    }
+
+    /** @param maxPoints more than the cart costs would be wasted */
+    private suspend fun setAside(loyalty: Loyalty, maxPoints: Long): RedemptionCancelledDto? {
+        val points = min(loyalty.spendPoints, maxPoints)
+        if (points <= 0) return null
+        val redemption = RedemptionCancelledDto(newId(), loyalty.memberId, points)
+        unfinished.replace(unfinished.value.copy(redemptions = setOf(redemption)))
+        online { redeem(redemption.redemptionId, redemption.memberId, points) }
+        return redemption
+    }
+
+    suspend fun member(phone: String): MemberDto = online { member(phone) }
+
+    suspend fun join(phone: String, name: String): MemberDto = online { join(phone, name) }
+
+    /** For what only the server knows. */
+    private suspend fun <T> online(ask: suspend PosServer.() -> T): T = try {
+        server.ask()
+    } catch (failure: Unreachable) {
+        throw NotPossible("This needs a network. ${failure.message}")
+    } catch (refusal: Refused) {
+        throw NotPossible(refusal.detail)
     }
 
     private class Payment(val tenders: List<TenderDto>, val roundingCents: Long = 0, val changeCents: Long = 0)

@@ -5,10 +5,12 @@ import platform.pos.register.contract.CashRoundingDto
 import platform.pos.register.contract.EnrolmentDto
 import platform.pos.register.contract.JournalEntryDto
 import platform.pos.register.contract.JournalReceiptDto
+import platform.pos.register.contract.MemberDto
 import platform.pos.register.contract.PriceBookChangesDto
 import platform.pos.register.contract.PricedProductDto
 import platform.pos.register.contract.PromotionDto
 import platform.pos.register.contract.PromotionKindDto
+import platform.pos.register.contract.RedemptionDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.RegisterStoreDto
 import platform.pos.register.contract.StoreTaxCategoryDto
@@ -50,6 +52,7 @@ class FakeServer : PosServer {
         taxCategories = listOf(StoreTaxCategoryDto("general", 88_750), StoreTaxCategoryDto("groceries", 0)),
     )
     val journal = mutableListOf<JournalEntryDto>()
+    val redeemed = mutableMapOf<String, Long>()
     var state = RegisterStateDto(
         merchantId = UUID.randomUUID().toString(),
         merchantName = "Mia's Mugs",
@@ -107,6 +110,16 @@ class FakeServer : PosServer {
             if (known != null && known != entry) throw Refused(409, "journal-fork", "Entry ${entry.seq} differs")
         }
         JournalReceiptDto(lastSeq(), emptyList())
+    }
+
+    override suspend fun member(phone: String) = call { MemberDto(UUID.randomUUID().toString(), "Max", 500) }
+
+    override suspend fun join(phone: String, name: String) = call { MemberDto(UUID.randomUUID().toString(), name, 0) }
+
+    override suspend fun redeem(redemptionId: String, memberId: String, points: Long) = call {
+        if (points > 500) throw Refused(409, "not-enough-points", "The member does not have $points points")
+        redeemed[redemptionId] = points
+        RedemptionDto(redemptionId, points, 500 - points)
     }
 
     fun kinds() = journal.map { it.kind }

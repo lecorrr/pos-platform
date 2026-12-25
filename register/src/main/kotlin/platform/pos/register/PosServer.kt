@@ -3,7 +3,9 @@ package platform.pos.register
 import platform.pos.register.contract.EnrolmentDto
 import platform.pos.register.contract.JournalEntryDto
 import platform.pos.register.contract.JournalReceiptDto
+import platform.pos.register.contract.MemberDto
 import platform.pos.register.contract.PriceBookChangesDto
+import platform.pos.register.contract.RedemptionDto
 import platform.pos.register.contract.RegisterStateDto
 import java.io.IOException
 
@@ -27,4 +29,10 @@ interface PosServer {
     suspend fun priceBook(since: Long): PriceBookChangesDto
 
     suspend fun append(entries: List<JournalEntryDto>): JournalReceiptDto
+
+    suspend fun member(phone: String): MemberDto
+
+    suspend fun join(phone: String, name: String): MemberDto
+
+    suspend fun redeem(redemptionId: String, memberId: String, points: Long): RedemptionDto
 }
