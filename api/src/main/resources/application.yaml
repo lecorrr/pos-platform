@@ -19,6 +19,8 @@ spring:
         connectTimeout: 3
         # Multi-row inserts for batches.
         reWriteBatchedInserts: true
+        # The details of an error quote the row, and a row can hold a phone number. They would end up in the log.
+        logServerErrorDetail: false
   session:
     timeout: 30m
     jdbc:

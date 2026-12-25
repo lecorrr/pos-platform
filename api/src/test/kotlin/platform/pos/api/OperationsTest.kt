@@ -10,6 +10,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.security.core.userdetails.UserDetailsService
 import platform.pos.api.access.SecurityConfig
 import java.io.ByteArrayInputStream
+import java.util.UUID
 
 /** What matters to whoever runs the service. */
 @ExtendWith(OutputCaptureExtension::class)
@@ -74,6 +75,37 @@ class OperationsTest : ApiTest() {
         assertThat(answers).allSatisfy {
             assertThat(it.status).isEqualTo(400)
             assertThat(it.code).isEqualTo("bad-request")
+        }
+    }
+
+    @Test
+    fun `nothing personal and nothing secret reaches the log`(output: CapturedOutput) {
+        val shop = Shop(http).apply { taxes() }
+        val phone = "+1212555${(1000..9999).random()}"
+        val name = "Mia ${UUID.randomUUID()}"
+        val email = "${UUID.randomUUID()}@example.com"
+        val invitation = shop.owner.post("/users", mapOf("email" to email, "name" to "Max", "role" to "MANAGER"))
+        val token = invitation["token"].asString()
+        shop.owner.get("/invitations/$token")
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val sale = till.sale(mug to 1)
+        till.hand(sale)
+        val member = mapOf("phone" to phone, "name" to name)
+        till.api.post("/members", member)
+        assertThat(till.api.post("/members", member).status).describedAs("twice").isEqualTo(409)
+        till.api.post("/members/lookup", mapOf("phone" to phone))
+        till.api.post("/members/lookup", """{"phone": "$phone", broken""")
+        till.api.get("/sales/${sale["receiptToken"]}")
+        val stranger = http.Browser().also { it.get("/session") }
+        assertThat(
+            stranger.post("/session", mapOf("email" to email, "password" to Shop.PASSWORD)).status,
+        ).isEqualTo(401)
+
+        val log = TestAws.eventually { output.out.takeIf { "/sales/{receiptToken}" in it && "\"status\":401" in it } }
+        assertThat(log).contains(shop.merchantId.toString())
+        for (secret in listOf(phone, name, email, token, "${sale["receiptToken"]}", Shop.PASSWORD)) {
+            assertThat(log).doesNotContain(secret)
         }
     }
 
