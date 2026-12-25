@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepares an AWS account: the bucket for Terraform's state, and then what the platform needs there before it can live
 # in it, see infra/account. The account "tools" gets Jenkins instead, see infra/jenkins. An administrator runs it once
-# per account, and again when one of these changes, with credentials in the environment.
+# per account, and again when one of these changes, with credentials in the environment, see docs/aws.md.
 #
 #   ci/prepare-account.sh staging
 set -euo pipefail
@@ -12,7 +12,7 @@ if [ -z "${IN_TOOLS:-}" ]; then
   # Not as the pipeline, whose role does not exist yet.
   administrator=(--env AWS_PROFILE=local-administrator)
   if [ "$environment" != local ]; then
-    : "${AWS_ACCESS_KEY_ID:?Bring the credentials of an administrator of the account along}"
+    : "${AWS_ACCESS_KEY_ID:?Bring the credentials of an administrator of the account along, see docs/aws.md}"
     administrator=()
   fi
   exec ci/run.sh "$environment" "${administrator[@]}" tools ci/prepare-account.sh "$@"

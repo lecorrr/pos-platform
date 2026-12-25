@@ -28,8 +28,8 @@ code has changed.
 
 ## On AWS
 
-`ci/prepare-account.sh tools` makes the machine. Nobody can connect to it from outside, not even you. Session Manager
-makes a tunnel, with credentials for its account:
+`ci/prepare-account.sh tools` makes the machine, see [aws.md](aws.md#2-jenkins). Nobody can connect to it from outside,
+not even you. Session Manager makes a tunnel, with credentials for its account:
 
 ```bash
 aws ssm start-session --document-name AWS-StartPortForwardingSession \

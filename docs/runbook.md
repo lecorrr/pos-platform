@@ -1,7 +1,7 @@
 # Runbook
 
 Every alarm names a section of this page. The commands are run in the repository, with credentials for
-the account in the environment, and expect this first:
+the account in the environment (see [aws.md](aws.md#credentials)), and expect this first:
 
 ```bash
 export POS=prod AWS_REGION=us-east-1

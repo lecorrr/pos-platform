@@ -204,6 +204,6 @@ pipeline, so whoever may push to `main` may change staging, but not production w
 - A new kind of promotion: `Promotion.java` and `Pricing.java`, with a property test. `make check-code`
   runs PIT, and every mutant in that package has to die.
 - A new kind of discrepancy: the contract, a migration that allows it, and the package that finds it.
-- A new environment: an AWS account and two files in `environments/`.
+- A new environment: an AWS account and two files in `environments/`, see `docs/aws.md`.
 - A new alarm: Terraform or `monitoring/prometheus/rules`, with the name of its section in
   `docs/runbook.md`. A check fails if that section is missing.
