@@ -106,6 +106,7 @@ class ConstraintsTest {
             """INSERT INTO discrepancies (merchant_id, kind, subject, detail, closed_at)
                    VALUES (:merchant, 'NOT_SETTLED', 'x', 'x', now())""",
         ),
+        arguments("outbox_topic_is_known", "INSERT INTO outbox (topic, body) VALUES ('gossip', '{}')"),
     )
 
     @Test
