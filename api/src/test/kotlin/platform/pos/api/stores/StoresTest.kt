@@ -1,12 +1,17 @@
 package platform.pos.api.stores
 
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.TestClock
+import platform.pos.schema.TestDatabase
+import platform.pos.schema.column
+import platform.pos.schema.update
 import java.time.Duration
+import java.util.concurrent.CompletableFuture.supplyAsync
 
 @ResourceLock("clock")
 class StoresTest : ApiTest() {
@@ -66,6 +71,34 @@ class StoresTest : ApiTest() {
         assertThat(till.api.get("/state").status).isEqualTo(401)
         assertThat(http.Till(null).post("/enrolment", mapOf("code" to code)).status).isEqualTo(404)
         assertThat(shop.owner.get("/registers").body.single()["enrolled"].asBoolean()).isFalse()
+    }
+
+    /** Both need the code and the token. If each had one of the two and waited for the other, one of them would fail. */
+    @Test
+    fun `a till that enrols and an owner who locks it out do not stop each other`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        shop.owner.post("/registers/${till.registerId}/enrolment-code")
+
+        val lockedOut = TestDatabase.app.connection.use { enrolment ->
+            enrolment.autoCommit = false
+            enrolment.update("DELETE FROM enrolment_codes WHERE register_id = ?::uuid", till.registerId)
+            val answer = supplyAsync { shop.owner.delete("/registers/${till.registerId}/token") }
+            await().until {
+                enrolment.column(
+                    "SELECT pid FROM pg_locks WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))",
+                ).isNotEmpty()
+            }
+            enrolment.update(
+                "UPDATE register_tokens SET issued_at = now() WHERE register_id = ?::uuid",
+                till.registerId,
+            )
+            enrolment.commit()
+            answer.join()
+        }
+
+        assertThat(lockedOut.status).isEqualTo(204)
+        assertThat(till.api.get("/state").status).isEqualTo(401)
     }
 
     @Test

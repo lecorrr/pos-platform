@@ -40,10 +40,11 @@ class RegisterTokens(private val db: JdbcClient, private val clock: Clock) {
         return token
     }
 
+    /** The code first, as in an enrolment. Otherwise each of the two could have what the other one waits for. */
     fun revoke(merchantId: UUID, registerId: UUID) {
         val till = arrayOf<Pair<String, Any>>("merchant" to merchantId, "register" to registerId)
-        db.sql("DELETE FROM register_tokens WHERE merchant_id = :merchant AND register_id = :register", *till).update()
         db.sql("DELETE FROM enrolment_codes WHERE merchant_id = :merchant AND register_id = :register", *till).update()
+        db.sql("DELETE FROM register_tokens WHERE merchant_id = :merchant AND register_id = :register", *till).update()
     }
 
     /** 60 random bits: short enough to type, and with half an hour to use it too long to guess. */
@@ -66,15 +67,16 @@ class RegisterTokens(private val db: JdbcClient, private val clock: Clock) {
         return EnrolmentCode(code, expiresAt)
     }
 
-    /** Which till the code is for. The code is used up. */
-    fun redeemCode(code: String): RegisterPrincipal? = db.sql(
-        """
-        DELETE FROM enrolment_codes WHERE code_hash = :hash AND expires_at > :now
-        RETURNING merchant_id, register_id
-        """,
+    /** Which till the code is for. */
+    fun findByCode(code: String): RegisterPrincipal? = db.sql(
+        "SELECT merchant_id, register_id FROM enrolment_codes WHERE code_hash = :hash AND expires_at > :now",
         "hash" to SecretToken.hash(code),
         "now" to OffsetDateTime.now(clock),
     ).oneOrNull()
+
+    /** False if somebody else has used it meanwhile. */
+    fun useCode(code: String): Boolean =
+        db.sql("DELETE FROM enrolment_codes WHERE code_hash = :hash", "hash" to SecretToken.hash(code)).update() == 1
 
     private fun group(): String = String(CharArray(4) { ALPHABET[random.nextInt(ALPHABET.length)] })
 

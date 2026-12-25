@@ -104,8 +104,10 @@ class Stores(
             ?: throw ApiProblem.notFound("register")
 
     fun enrol(code: String): EnrolmentDto {
-        val till = tokens.redeemCode(code) ?: throw ApiProblem.notFound("enrolment code")
+        val till = tokens.findByCode(code) ?: throw ApiProblem.notFound("enrolment code")
         return transactions.write(till.merchantId) {
+            // Together with the token. A code that brought the till none has to be good for another try.
+            if (!tokens.useCode(code)) throw ApiProblem.notFound("enrolment code")
             val token = tokens.issue(till)
             audit.add(till.merchantId, null, "register-enrolled", till.registerId)
             EnrolmentDto(token, readState(till))

@@ -17,6 +17,7 @@ import platform.pos.api.platform.ProblemFilter
 import platform.pos.schema.TestDatabase
 import platform.pos.schema.update
 import java.sql.Connection
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletableFuture.supplyAsync
 
 /** What people hear while other requests have every connection to the database. */
@@ -62,6 +63,20 @@ class BusyDatabaseTest : ApiTest() {
         assertThat(output.lines().filter { "\"level\":\"ERROR\"" in it }).describedAs("errors in the log").isEmpty()
     }
 
+    /** Lets no statement get past the locks of this connection, until the answer is there. */
+    private fun Connection.cancelWhoeverWaits(answer: CompletableFuture<TestHttp.Answer>): TestHttp.Answer {
+        await().until {
+            update(
+                """
+                SELECT pg_cancel_backend(pid) FROM pg_locks
+                WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+                """.trimIndent(),
+            )
+            answer.isDone
+        }
+        return answer.join()
+    }
+
     @Test
     fun `whoever is asked to try again can do that, because nothing was done`() {
         val shop = Shop(http)
@@ -76,21 +91,27 @@ class BusyDatabaseTest : ApiTest() {
             other.autoCommit = false
             // The session cannot note any more when it was last used.
             other.update("SELECT FROM spring_session WHERE session_id = ? FOR UPDATE", shop.owner.sessionId)
-            val answer = supplyAsync { shop.owner.post("/stores", store) }
-            await().until {
-                other.update(
-                    """
-                    SELECT pg_cancel_backend(pid) FROM pg_locks
-                    WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
-                    """.trimIndent(),
-                )
-                answer.isDone
-            }
-            answer.join()
+            other.cancelWhoeverWaits(supplyAsync { shop.owner.post("/stores", store) })
         }
 
         assertThat(answer.status).isEqualTo(503)
         assertThat(shop.owner.get("/stores").body.toList().map { it["name"].asString() }).containsExactly("Brooklyn")
+    }
+
+    @Test
+    fun `a code that brought a till no token is still good`() {
+        val shop = Shop(http)
+        val code = shop.owner.post("/registers", mapOf("storeId" to shop.storeId, "name" to "Front"))["code"].asString()
+        val enrol = { http.Till(null).post("/enrolment", mapOf("code" to code)) }
+
+        val refused = TestDatabase.app.connection.use { other ->
+            other.autoCommit = false
+            other.update("LOCK TABLE register_tokens IN EXCLUSIVE MODE")
+            other.cancelWhoeverWaits(supplyAsync(enrol))
+        }
+
+        assertThat(refused.status).isEqualTo(503)
+        assertThat(enrol().status).isEqualTo(201)
     }
 
     @Test
