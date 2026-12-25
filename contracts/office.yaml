@@ -505,6 +505,22 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/DailySales" }
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+  /reports/sales-tax:
+    get:
+      tags: [Reports]
+      operationId: getSalesTax
+      summary: What to declare, per jurisdiction
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalesTaxReport" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
   /reports/top-products:
     get:
       tags: [Reports]
@@ -921,6 +937,27 @@ components:
         refundTaxCents: { type: integer, format: int64 }
         cashCents: { type: integer, format: int64, description: What came in minus what went back }
         cardCents: { type: integer, format: int64 }
+    SalesTaxReport:
+      type: object
+      required: [jurisdictions, exemptCents, dueCents, collectedCents]
+      properties:
+        jurisdictions:
+          type: array
+          items: { $ref: "#/components/schemas/JurisdictionTax" }
+        exemptCents: { type: integer, format: int64, description: Sales that no jurisdiction taxes }
+        dueCents: { type: integer, format: int64 }
+        collectedCents:
+          type: integer
+          format: int64
+          description: What customers paid. It differs from what is due by the rounding of each sale
+    JurisdictionTax:
+      type: object
+      required: [jurisdiction, rateMillionths, taxableCents, dueCents]
+      properties:
+        jurisdiction: { type: string }
+        rateMillionths: { type: integer, format: int32 }
+        taxableCents: { type: integer, format: int64, description: Sales minus refunds }
+        dueCents: { type: integer, format: int64, description: "Taxable times rate, rounded once" }
     ProductSales:
       type: object
       required: [productId, name, quantity, netCents]

@@ -10,6 +10,36 @@ class ReportsTest : ApiTest() {
     private val december = "from=2026-12-01&to=2026-12-31"
 
     @Test
+    fun `each jurisdiction gets the rate that was in force, on what was not given back`() {
+        val shop = Shop(http).apply { taxes("State" to 40_000, "City" to 48_750) }
+        val mug = shop.product("Mug", 1000)
+        val apples = shop.product("Apples", 450, taxCategory = "groceries")
+        val till = shop.till().loadPrices()
+        val before = till.sale(mug to 3, apples to 2).at("2026-12-01$noon")
+        shop.taxes("State" to 40_000, "City" to 50_000)
+        till.loadPrices()
+        val after = till.sale(mug to 1).at("2026-12-02$noon")
+        // The city gets less of the old rate back, although the new one is in force by now.
+        val refund = till.refund(before, 1 to 1, 2 to 1).at("2026-12-03$noon")
+        till.hand(before, after, refund)
+
+        val report = shop.owner.get("/reports/sales-tax?$december")
+
+        val lines = report["jurisdictions"].values().map {
+            Triple(it["jurisdiction"].asString(), it["taxableCents"].asLong(), it["dueCents"].asLong())
+        }
+        assertThat(lines).containsExactly(
+            Triple("City", 2000L, 98L),
+            Triple("City", 1000L, 50L),
+            Triple("State", 3000L, 120L),
+        )
+        assertThat(report["exemptCents"].asLong()).isEqualTo(450)
+        assertThat(report["dueCents"].asLong()).isEqualTo(268)
+        val collected = listOf(before, after).sumOf { it["taxCents"] as Long } - refund["taxCents"] as Long
+        assertThat(report["collectedCents"].asLong()).isEqualTo(collected)
+    }
+
+    @Test
     fun `a day has its sales, its refunds, and what came in`() {
         val shop = Shop(http).apply { taxes() }
         val mug = shop.product("Mug", 1000)
@@ -73,6 +103,7 @@ class ReportsTest : ApiTest() {
             val filter = "$december&storeId=$store"
             assertThat(shop.owner.get("/reports/daily-sales?$filter").body).hasSize(sales)
             assertThat(shop.owner.get("/reports/top-products?$filter").body).hasSize(sales)
+            assertThat(shop.owner.get("/reports/sales-tax?$filter")["dueCents"].asLong()).isEqualTo(sales * 89L)
         }
     }
 }
