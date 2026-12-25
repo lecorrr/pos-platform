@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.simple.JdbcClient
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.Shop.Companion.PASSWORD
@@ -105,6 +107,28 @@ class OfficeAccessTest : ApiTest() {
 
         TestClock.later(Duration.ofHours(11)) { assertThat(shop.owner.get("/session").status).isEqualTo(200) }
         TestClock.later(Duration.ofHours(13)) { assertThat(shop.owner.get("/session").status).isEqualTo(401) }
+    }
+
+    @Test
+    fun `sessions that are over are deleted`(
+        @Autowired database: JdbcClient,
+        @Autowired cleanup: ExpiredSessionCleanup,
+    ) {
+        val over = Shop(http).owner.sessionId
+        val alive = Shop(http).owner.sessionId
+        database.sql("UPDATE spring_session SET expiry_time = 1 WHERE session_id = ?").param(over).update()
+
+        cleanup.run()
+
+        val left = database.sql("SELECT session_id FROM spring_session WHERE session_id IN (?, ?)")
+        assertThat(left.params(over, alive).query(String::class.java).list()).containsExactly(alive)
+    }
+
+    /** Another one would not know that a busy database is no error, see SchedulingConfig. */
+    @Test
+    fun `everything in the background has the same scheduler`() {
+        val threads = Thread.getAllStackTraces().keys.map(Thread::getName)
+        assertThat(threads).anyMatch { it.startsWith("scheduling-") }.noneMatch { it.startsWith("spring-session-") }
     }
 
     @Test

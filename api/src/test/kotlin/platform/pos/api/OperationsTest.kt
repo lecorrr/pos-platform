@@ -3,6 +3,7 @@ package platform.pos.api
 import jakarta.servlet.http.HttpServletResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatNoException
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.ObjectProvider
@@ -14,12 +15,15 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.core.env.Environment
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.security.core.userdetails.UserDetailsService
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.web.filter.ServerHttpObservationFilter
 import platform.pos.api.access.SecurityConfig
 import java.io.ByteArrayInputStream
 import java.net.Socket
 import java.net.URI
+import java.time.Duration
 import java.util.UUID
 
 /** What matters to whoever runs the service. */
@@ -127,6 +131,24 @@ class OperationsTest : ApiTest() {
             it.soTimeout = 3_000
             assertThatNoException().describedAs("waits a second time").isThrownBy { answer.readText() }
         }
+    }
+
+    /** It runs again a moment later. An error in the log would get somebody out of bed. */
+    @Test
+    fun `a task in the background makes no fuss about a busy database`(
+        @Autowired scheduler: ThreadPoolTaskScheduler,
+        output: CapturedOutput,
+    ) {
+        val reason = "no connection is free ${UUID.randomUUID()}"
+        val failing = Runnable { throw CannotCreateTransactionException(reason) }
+
+        val task = scheduler.scheduleWithFixedDelay(failing, Duration.ofDays(1))
+
+        await().untilAsserted {
+            val logged = output.lines().filter { reason in it }
+            assertThat(logged).hasSize(1).allSatisfy { assertThat(it).contains("\"level\":\"WARN\"") }
+        }
+        task.cancel(false)
     }
 
     @Test

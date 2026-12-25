@@ -2,9 +2,11 @@ package platform.pos.api.access
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.session.FindByIndexNameSessionRepository
 import org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME
 import org.springframework.session.Session
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository
 import org.springframework.stereotype.Component
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.oneOrNull
@@ -13,6 +15,13 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+
+/** Spring Session could do this alone, but with a scheduler of its own. */
+@Component
+class ExpiredSessionCleanup(private val sessions: JdbcIndexedSessionRepository) {
+    @Scheduled(cron = "0 * * * * *")
+    fun run() = sessions.cleanUpExpiredSessions()
+}
 
 /**
  * Sessions of the back office. A session holds two ids and nothing else. What the person may do is read again for

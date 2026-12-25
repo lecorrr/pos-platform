@@ -37,6 +37,8 @@ class TestHttp(private val baseUrl: String) {
             return send(client, method, "/api/office/v1$path", body, headers)
         }
 
+        val sessionId: String get() = cookies.cookieStore.cookies.single { it.name == "SESSION" }.value
+
         fun csrfToken(): String? = cookies.cookieStore.cookies
             .firstOrNull { it.name == "XSRF-TOKEN" }
             ?.value

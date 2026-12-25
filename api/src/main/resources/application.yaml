@@ -26,6 +26,8 @@ spring:
     jdbc:
       # Flyway owns the tables, see schema/.
       initialize-schema: never
+      # See ExpiredSessionCleanup.
+      cleanup-cron: "-"
   mvc:
     problemdetails:
       enabled: true
