@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.4
+
+What the first `make stress` on a fast computer brought up. Its rush made 860 sales a second, eight times as many as on
+the machine where it was written, and one of 15 lines at the end said `FAILED`.
+
+- `make stress` waits for the receipts as long as they get fewer. It used to give up after five minutes. The emulator
+  makes about 150 a second, so 20,153 of 84,690 were still on their way then. None was lost. Now it says how many are
+  left, and gives up when nothing has moved for three minutes.
+- The browser that works in the back office during the rush opens a receipt too, and may wait for it for 15 minutes
+  instead of three.
+- The drill with the receipts begins when those from before are made. Otherwise it gives them up as well, and counts
+  them as its own.
+- Scripts that wait in vain say what for.
+- The numbers in `docs/drills.md` and those of the stress test in `docs/performance.md` are from that computer.
+
+The programs are those of 0.1.3, so a platform that is running can stay.
+
 ## 0.1.3
 
 `make stress` is new. For half an hour it gives the platform a much worse day than any shop would: chains of stores sell
