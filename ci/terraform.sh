@@ -20,7 +20,10 @@ backend=("-backend-config=bucket=pos-$account-state")
 [ -z "${AWS_ENDPOINT_URL:-}" ] || backend+=("-backend-config=use_path_style=true")
 
 terraform="terraform -chdir=infra/$configuration"
-$terraform init -input=false -reconfigure -lockfile=readonly "${backend[@]}" > /dev/null
+init=(init -input=false -lockfile=readonly "${backend[@]}")
+# The first one only succeeds if the state is where it was last time, and then writes nothing. So people who sign up
+# merchants at the same moment do not lock each other out.
+$terraform "${init[@]}" > /dev/null 2>&1 || $terraform "${init[@]}" -reconfigure -lock-timeout=1m > /dev/null
 
 case $command in
   plan | apply | destroy | import) exec $terraform "$command" "-var-file=environments/$environment.tfvars" "$@" ;;
