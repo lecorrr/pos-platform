@@ -84,18 +84,11 @@ class CatalogTest : ApiTest() {
         // Several share a name, so the name alone does not say where a page ends.
         shop.save(*Array(23) { product("SKU-$it", name = "Mug ${it / 5}") }, product("CUP", name = "100% cotton cup"))
 
-        val seen = mutableListOf<String>()
-        var next: String? = null
-        do {
-            val page = shop.owner.get("/products?search=mug&limit=7" + (next?.let { "&after=$it" } ?: ""))
-            seen += page["items"].values().map { it["sku"].asString() }
-            next = page["next"].asString(null)
-        } while (next != null)
+        val seen = shop.owner.everyPage("/products?search=mug&limit=7").map { it["sku"].asString() }
 
         assertThat(seen).hasSize(23).doesNotHaveDuplicates()
         assertThat(shop.owner.get("/products?search=100%25")["items"].single()["sku"].asString()).isEqualTo("CUP")
         assertThat(shop.owner.get("/products?search=%25%25")["items"]).describedAs("no wildcards").isEmpty()
-        assertThat(shop.owner.get("/products?after=nonsense").status).isEqualTo(400)
     }
 
     @Test

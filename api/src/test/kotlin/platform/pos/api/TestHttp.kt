@@ -32,6 +32,12 @@ class TestHttp(private val baseUrl: String) {
 
         fun delete(path: String): Answer = send("DELETE", path, null)
 
+        /** The items of a list, one page after the other until there is no next one. */
+        fun everyPage(list: String): List<JsonNode> =
+            generateSequence(get(list)) { page -> page["next"].asString(null)?.let { get("$list&after=$it") } }
+                .flatMap { it["items"].values() }
+                .toList()
+
         fun send(method: String, path: String, body: Any?, csrf: String? = csrfToken()): Answer {
             val headers = mapOf("X-Forwarded-For" to forwardedFor, "X-XSRF-TOKEN" to csrf)
             return send(client, method, "/api/office/v1$path", body, headers)

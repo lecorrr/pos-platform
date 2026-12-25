@@ -128,19 +128,7 @@ class SalesTest : ApiTest() {
         val sales = List(11) { till.sale(mug to 1).at("2026-12-01T12:0${it / 4}:00Z") }
         till.hand(*sales.toTypedArray())
 
-        val seen = mutableListOf<String>()
-        var next: String? = null
-        do {
-            val page = shop.owner.get(
-                "/sales?from=2026-12-01&to=2026-12-01&limit=3" + (
-                    next?.let {
-                        "&after=$it"
-                    } ?: ""
-                    ),
-            )
-            seen += page["items"].values().map { it["saleId"].asString() }
-            next = page["next"].asString(null)
-        } while (next != null)
+        val seen = shop.owner.everyPage("/sales?from=2026-12-01&to=2026-12-01&limit=3").map { it["saleId"].asString() }
 
         assertThat(seen).containsExactlyInAnyOrderElementsOf(sales.map { "${it["saleId"]}" })
         assertThat(seen.last()).isIn(sales.take(4).map { "${it["saleId"]}" })

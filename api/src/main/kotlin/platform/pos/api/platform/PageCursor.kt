@@ -1,5 +1,6 @@
 package platform.pos.api.platform
 
+import java.time.DateTimeException
 import java.util.Base64
 
 /**
@@ -12,15 +13,20 @@ object PageCursor {
     fun of(vararg key: Any): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(key.joinToString("$SEPARATOR").toByteArray())
 
-    fun parse(cursor: String, parts: Int): List<String> {
+    /**
+     * @param parts how many of them [of] was called with for this list
+     * @param read makes a key of their texts, and fails if they are none
+     */
+    fun <K : Any> parse(cursor: String, parts: Int, read: (List<String>) -> K): K {
         val key =
             try {
-                String(Base64.getUrlDecoder().decode(cursor)).split(SEPARATOR)
+                read(String(Base64.getUrlDecoder().decode(cursor)).split(SEPARATOR).also { require(it.size == parts) })
             } catch (_: IllegalArgumentException) {
-                emptyList()
+                null
+            } catch (_: DateTimeException) {
+                null
             }
-        if (key.size != parts) throw ApiProblem.badRequest("after: not the 'next' of a page of this list")
-        return key
+        return key ?: throw ApiProblem.badRequest("after: not the 'next' of a page of this list")
     }
 }
 

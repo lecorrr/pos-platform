@@ -13,6 +13,7 @@ import platform.pos.api.platform.Page
 import platform.pos.api.platform.PageCursor
 import platform.pos.api.platform.all
 import platform.pos.api.platform.sql
+import java.time.OffsetDateTime
 import java.util.UUID
 
 @RestController
@@ -22,9 +23,15 @@ class ShiftsController(
     private val transactions: MerchantTransactions,
     private val principal: CurrentPrincipal,
 ) : ShiftsApi {
+    private data class ShiftKey(val openedAt: OffsetDateTime, val shiftId: UUID)
+
     override fun listShifts(storeId: UUID?, after: String?, limit: Int): ShiftPageDto =
         transactions.read(principal.office().merchantId) {
-            val key = after?.let { PageCursor.parse(it, parts = 2) }
+            val key = after?.let { cursor ->
+                PageCursor.parse(cursor, parts = 2) { (at, id) ->
+                    ShiftKey(OffsetDateTime.parse(at), UUID.fromString(id))
+                }
+            }
             val rows = db.sql(
                 """
                 SELECT shift_id, store_id, register_id, opened_at, opened_by, float_cents, closed_at, expected_cents,
@@ -35,8 +42,8 @@ class ShiftsController(
                 ORDER BY opened_at DESC, shift_id DESC LIMIT :limit
                 """,
                 "store" to storeId,
-                "openedAt" to key?.get(0),
-                "shift" to key?.get(1),
+                "openedAt" to key?.openedAt,
+                "shift" to key?.shiftId,
                 "limit" to limit + 1,
             ).all<ShiftDto>()
             val page = Page(rows, limit) { PageCursor.of(it.openedAt, it.shiftId) }

@@ -91,7 +91,7 @@ class Discrepancies(
                 ORDER BY discrepancy_id DESC LIMIT :limit
                 """,
                 "onlyOpen" to onlyOpen,
-                "after" to after?.let { PageCursor.parse(it, parts = 1).single() },
+                "after" to after?.let { PageCursor.parse(it, parts = 1) { (id) -> UUID.fromString(id) } },
                 "limit" to limit + 1,
             ).all<DiscrepancyDto>()
             val page = Page(rows, limit) { PageCursor.of(it.discrepancyId) }

@@ -32,9 +32,13 @@ class Catalog(
     private val transactions: MerchantTransactions,
     private val audit: AuditLog,
 ) {
+    private data class ProductKey(val name: String, val productId: UUID)
+
     fun listProducts(caller: OfficePrincipal, search: String?, after: String?, limit: Int): ProductPageDto =
         transactions.read(caller.merchantId) {
-            val key = after?.let { PageCursor.parse(it, parts = 2) }
+            val key = after?.let { cursor ->
+                PageCursor.parse(cursor, parts = 2) { (name, id) -> ProductKey(name, UUID.fromString(id)) }
+            }
             val sql = """
                 $PRODUCT
                 WHERE upper_inf(versions)
@@ -46,8 +50,8 @@ class Catalog(
                 sql,
                 "search" to search,
                 "pattern" to "%${search.orEmpty().replace(Regex("""([\\%_])"""), """\\$1""")}%",
-                "afterName" to key?.get(0),
-                "afterId" to key?.get(1),
+                "afterName" to key?.name,
+                "afterId" to key?.productId,
                 "limit" to limit + 1,
             ).all<ProductDto>()
             val page = Page(rows, limit) { PageCursor.of(it.name, it.productId) }

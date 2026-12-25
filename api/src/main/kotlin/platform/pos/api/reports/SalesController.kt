@@ -48,10 +48,16 @@ class SalesController(
         fun summary() = SaleSummaryDto(saleId, storeId, registerId, occurredAt, cashier, totalCents, refundedCents)
     }
 
+    private data class SaleKey(val businessDate: LocalDate, val occurredAt: OffsetDateTime, val saleId: UUID)
+
     override fun listSales(from: LocalDate, to: LocalDate, storeId: UUID?, after: String?, limit: Int): SalePageDto {
         requirePeriod(from, to)
         return transactions.read(principal.office().merchantId) {
-            val key = after?.let { PageCursor.parse(it, parts = 3) }
+            val key = after?.let { cursor ->
+                PageCursor.parse(cursor, parts = 3) { (day, at, id) ->
+                    SaleKey(LocalDate.parse(day), OffsetDateTime.parse(at), UUID.fromString(id))
+                }
+            }
             val rows = db.sql(
                 """
                 $SALE
@@ -63,9 +69,9 @@ class SalesController(
                 "from" to from,
                 "to" to to,
                 "store" to storeId,
-                "day" to key?.get(0),
-                "occurredAt" to key?.get(1),
-                "sale" to key?.get(2),
+                "day" to key?.businessDate,
+                "occurredAt" to key?.occurredAt,
+                "sale" to key?.saleId,
                 "limit" to limit + 1,
             ).all<SaleRow>()
             val page = Page(rows, limit) { PageCursor.of(it.businessDate, it.occurredAt, it.saleId) }

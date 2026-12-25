@@ -91,7 +91,7 @@ class Settlements(
                 FROM settlements WHERE :after::uuid IS NULL OR settlement_id < :after::uuid
                 ORDER BY settlement_id DESC LIMIT :limit
                 """,
-                "after" to after?.let { PageCursor.parse(it, parts = 1).single() },
+                "after" to after?.let { PageCursor.parse(it, parts = 1) { (id) -> UUID.fromString(id) } },
                 "limit" to limit + 1,
             ).all<SettlementDto>()
             val page = Page(rows, limit) { PageCursor.of(it.settlementId) }
