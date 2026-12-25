@@ -5,6 +5,7 @@ import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
 import { SignIn } from "./pages/SignIn";
+import { Stores } from "./pages/Stores";
 import { Users } from "./pages/Users";
 import { useChange } from "./ui/Form";
 import { Loaded } from "./ui/Loaded";
@@ -25,6 +26,7 @@ function SignedIn() {
 }
 
 function Office({ user }: { user: CurrentUser }) {
+  const isOwner = user.role === "OWNER";
   return (
     <div className="office">
       <a className="skip" href="#content">
@@ -41,6 +43,7 @@ function Office({ user }: { user: CurrentUser }) {
               </Page>
             }
           />
+          <Route path="/stores" element={<Stores isOwner={isOwner} />} />
           <Route path="/users" element={<Users me={user} />} />
           <Route
             path="*"
@@ -71,6 +74,7 @@ function Navigation({ user }: { user: CurrentUser }) {
     <nav aria-label="Main">
       <strong className="merchant">{user.merchantName}</strong>
       <NavLink to="/">Home</NavLink>
+      <NavLink to="/stores">Stores</NavLink>
       <span className="group">People</span>
       {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
       <div className="me">

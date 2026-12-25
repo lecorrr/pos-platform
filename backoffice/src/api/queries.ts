@@ -11,3 +11,7 @@ export const sessionQuery = queryOptions({
     }),
   staleTime: Number.POSITIVE_INFINITY,
 });
+
+export const storesQuery = queryOptions({ queryKey: ["stores"], queryFn: () => answer(api.GET("/stores")) });
+
+export const registersQuery = queryOptions({ queryKey: ["registers"], queryFn: () => answer(api.GET("/registers")) });
