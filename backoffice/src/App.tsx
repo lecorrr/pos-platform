@@ -9,6 +9,7 @@ import { Products } from "./pages/Products";
 import { Promotions } from "./pages/Promotions";
 import { SalePage } from "./pages/SalePage";
 import { Sales } from "./pages/Sales";
+import { SalesTax } from "./pages/SalesTax";
 import { Shifts } from "./pages/Shifts";
 import { SignIn } from "./pages/SignIn";
 import { Stores } from "./pages/Stores";
@@ -50,6 +51,7 @@ function Office({ user }: { user: CurrentUser }) {
           <Route path="/promotions" element={<Promotions />} />
           <Route path="/stores" element={<Stores isOwner={isOwner} />} />
           <Route path="/stores/:storeId/taxes" element={<Taxes isOwner={isOwner} />} />
+          <Route path="/sales-tax" element={<SalesTax />} />
           <Route path="/users" element={<Users me={user} />} />
           <Route
             path="*"
@@ -86,6 +88,8 @@ function Navigation({ user }: { user: CurrentUser }) {
       <span className="group">Catalog</span>
       <NavLink to="/products">Products</NavLink>
       <NavLink to="/promotions">Promotions</NavLink>
+      <span className="group">Accounts</span>
+      <NavLink to="/sales-tax">Sales tax</NavLink>
       <span className="group">People</span>
       {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
       <div className="me">
