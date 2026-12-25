@@ -103,6 +103,11 @@ message twice makes the same page twice.
    meanwhile, it goes back by itself.
 4. The page comes last, so it never asks for something that the API does not know yet.
 
+For some minutes the old release and the new one answer side by side, and each request of a browser may reach
+the other one. So each has to read what the other leaves behind for the next request. A session may get
+something new in it, but nothing that is there changes. A cursor, which says where the next page of a list
+starts, stays exactly as it is.
+
 Going back is deploying the release of before. That works because every migration has to suit it too.
 Production only gets releases that have passed on staging, and a person says yes to the plan.
 

@@ -30,7 +30,8 @@ Tests start their own PostgreSQL and AWS emulator in Docker. Nothing needs to ru
    in an address or a body is a claim. A new table needs a policy in its migration, and `schema`'s tests fail
    without one.
 6. **A migration that is out is never edited.** The release before has to work with the new schema: add a
-   column in one release, rely on it in the next.
+   column in one release, rely on it in the next. Sessions and cursors are read by both releases too while one
+   takes over from the other, so nothing in them changes.
 7. **A new route is closed** until `SecurityConfig` opens it. `AccessRulesTest` tries every operation of the contracts
    without a caller, with the wrong role and as another merchant.
 8. **Time comes from the `Clock` that was passed in,** never from `Instant.now()`.

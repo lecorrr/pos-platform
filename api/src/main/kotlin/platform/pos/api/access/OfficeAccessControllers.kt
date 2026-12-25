@@ -27,7 +27,7 @@ class SessionController(
 ) : SessionApi {
     override fun signIn(credentialsDto: CredentialsDto): CurrentUserDto {
         val account = passwords.authenticate(credentialsDto.email, credentialsDto.password, network.of(request))
-        sessions.start(request, account.merchantId, account.userId)
+        sessions.start(request, account)
         return users.current(account.merchantId, account.userId)
     }
 

@@ -105,9 +105,9 @@ class Users(
                     "user" to userId,
                 ).update()
             }
+            sessions.endAll(userId)
             audit.add(caller.merchantId, caller.userId, "user-removed", userId)
         }
-        sessions.endAll(userId)
     }
 
     fun invitation(token: String): InvitationDto {
@@ -131,10 +131,10 @@ class Users(
             if (used == 0) throw ApiProblem.notFound("invitation")
             val email = db.sql("SELECT email FROM users WHERE user_id = :user", "user" to invited.userId).one<String>()
             passwords.set(invited.merchantId, invited.userId, email, password)
+            // Whoever used the old password is out.
+            sessions.endAll(invited.userId)
             audit.add(invited.merchantId, invited.userId, "password-set", invited.userId)
         }
-        // Whoever used the old password is out.
-        sessions.endAll(invited.userId)
     }
 
     private fun invited(token: String): Invited = db.sql(

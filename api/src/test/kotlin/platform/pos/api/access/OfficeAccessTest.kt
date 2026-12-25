@@ -9,6 +9,12 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpSession
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME
+import org.springframework.session.Session
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.support.TransactionTemplate
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
@@ -22,6 +28,7 @@ import java.time.Instant
 import java.time.InstantSource
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import java.util.concurrent.CompletableFuture.supplyAsync
 
 @ResourceLock("clock")
@@ -268,18 +275,81 @@ class OfficeAccessTest : ApiTest() {
     @Test
     fun `a new password ends the sessions of the old one`() {
         val shop = Shop(http)
-        val token =
-            shop.owner
-                .post(
-                    "/users",
-                    mapOf("email" to shop.ownerEmail, "name" to "Olga", "role" to "OWNER"),
-                )["token"]
-                .asString()
 
+        chooseNewPassword(shop)
+
+        assertThat(shop.owner.get("/session").status).isEqualTo(401)
+    }
+
+    private fun chooseNewPassword(shop: Shop) {
+        val owner = mapOf("email" to shop.ownerEmail, "name" to "Olga", "role" to "OWNER")
+        val token = shop.owner.post("/users", owner)["token"].asString()
         val browser = http.Browser().also { it.get("/session") }
-        assertThat(
-            browser.post("/invitations/$token", mapOf("password" to "nine green umbrellas")).status,
-        ).isEqualTo(204)
+        val answer = browser.post("/invitations/$token", mapOf("password" to "nine green umbrellas"))
+        assertThat(answer.status).isEqualTo(204)
+    }
+
+    /** Each part of it is saved by itself, and the database can go away in between. */
+    @ParameterizedTest
+    @ValueSource(ints = [0, 1, 2])
+    fun `half a session is none`(saved: Int, @Autowired sessions: OfficeSessions) {
+        val shop = Shop(http)
+        val userId = UUID.fromString(shop.owner.get("/session")["userId"].asString())
+        val half = object : MockHttpSession() {
+            override fun setAttribute(name: String, value: Any?) {
+                if (attributeNames.toList().size == saved) throw CannotCreateTransactionException("no connection")
+                super.setAttribute(name, value)
+            }
+        }
+        val signIn = object : MockHttpServletRequest() {
+            override fun getSession(create: Boolean) = half.takeIf { create }
+        }
+
+        assertThatExceptionOfType(CannotCreateTransactionException::class.java)
+            .isThrownBy { sessions.start(signIn, Passwords.Account(shop.merchantId, userId, "a hash")) }
+
+        assertThat(sessions.find(MockHttpServletRequest().apply { setSession(half) })).isNull()
+    }
+
+    /** During an update both versions run side by side, and each request of a browser may reach the other one. */
+    @Test
+    fun `a session that began before the update goes on, until there is a new password`(
+        @Autowired database: JdbcClient,
+    ) {
+        val shop = Shop(http)
+        val noted = database.sql(
+            """
+            DELETE FROM spring_session_attributes USING spring_session
+            WHERE session_primary_id = primary_id AND session_id = ? AND attribute_name = 'password'
+            """,
+        )
+        assertThat(noted.param(shop.owner.sessionId).update()).isEqualTo(1)
+
+        assertThat(shop.owner.get("/session").status).isEqualTo(200)
+        chooseNewPassword(shop)
+        assertThat(shop.owner.get("/session").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `the version before the update can read a session that begins now`(
+        @Autowired sessions: FindByIndexNameSessionRepository<out Session>,
+    ) {
+        val shop = Shop(http)
+        val userId = shop.owner.get("/session")["userId"].asString()
+
+        val session = checkNotNull(sessions.findById(shop.owner.sessionId))
+
+        assertThat(session.getAttribute<Any>("merchantId")).isEqualTo("${shop.merchantId}")
+        assertThat(session.getAttribute<Any>(PRINCIPAL_NAME_INDEX_NAME)).isEqualTo(userId)
+    }
+
+    /** As if the instance had died right after it saved the new password. */
+    @Test
+    fun `a session is worth nothing without the password it began with`(@Autowired database: JdbcClient) {
+        val shop = Shop(http)
+        assertThat(shop.owner.get("/session").status).isEqualTo(200)
+
+        database.sql("UPDATE passwords SET password_hash = 'another' WHERE email = ?").param(shop.ownerEmail).update()
 
         assertThat(shop.owner.get("/session").status).isEqualTo(401)
     }

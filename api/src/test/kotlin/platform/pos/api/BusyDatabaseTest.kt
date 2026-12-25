@@ -115,6 +115,25 @@ class BusyDatabaseTest : ApiTest() {
     }
 
     @Test
+    fun `a new password ends the sessions of the old one, or nothing is done at all`() {
+        val shop = Shop(http)
+        val owner = mapOf("email" to shop.ownerEmail, "name" to "Olga", "role" to "OWNER")
+        val token = shop.owner.post("/users", owner)["token"].asString()
+        val browser = http.Browser().also { it.get("/session") }
+        val accept = { browser.post("/invitations/$token", mapOf("password" to "nine green umbrellas")) }
+
+        val refused = TestDatabase.app.connection.use { other ->
+            other.autoCommit = false
+            other.update("SELECT FROM spring_session WHERE session_id = ? FOR UPDATE", shop.owner.sessionId)
+            other.cancelWhoeverWaits(supplyAsync(accept))
+        }
+
+        assertThat(refused.status).isEqualTo(503)
+        assertThat(accept().status).describedAs("the invitation is still good").isEqualTo(204)
+        assertThat(shop.owner.get("/session").status).isEqualTo(401)
+    }
+
+    @Test
     fun `whoever knows the password gets in, even if the attempt stays counted`(@Autowired limiter: SignInRateLimiter) {
         val who = Crowd().use { crowd ->
             limiter.attempt("olga@example.com", "203.0.113.12") {
