@@ -2,6 +2,7 @@ package platform.pos.api
 
 import platform.pos.schema.NewMerchant
 import platform.pos.schema.TestDatabase
+import tools.jackson.databind.JsonNode
 import java.util.UUID
 
 /** A merchant whose owner signed in and opened a store, all through the API. */
@@ -60,6 +61,9 @@ class Shop(private val http: TestHttp, zone: String = "America/New_York", cashRo
         val registerId = enrolment["state"]["registerId"].asString()
         return TestTill(http.Till(enrolment["token"].asString()), registerId)
     }
+
+    fun discrepancies(open: Boolean = true): List<JsonNode> =
+        owner.get("/discrepancies?limit=200&open=$open")["items"].toList()
 
     companion object {
         const val PASSWORD = "seven green umbrellas"

@@ -19,6 +19,7 @@ class ArchitectureTest {
         val mayUse = mapOf(
             "access" to emptyList(),
             "stores" to listOf("access"),
+            "discrepancies" to listOf("access"),
             "catalog" to listOf("access"),
             "journal" to listOf("access", "discrepancies"),
             "shifts" to listOf("access", "discrepancies", "journal", "sales"),

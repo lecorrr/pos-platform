@@ -42,6 +42,7 @@ class AccessRulesTest : ApiTest() {
             )
             val promotion = shop.owner.post("/promotions", half)["promotionId"].asString()
             val till = shop.till()
+            till.send(till.entry("UNKNOWN", emptyMap()))
             shop.manager()
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
@@ -50,6 +51,7 @@ class AccessRulesTest : ApiTest() {
                 "registerId" to till.registerId,
                 "productId" to product,
                 "promotionId" to promotion,
+                "discrepancyId" to shop.discrepancies().single()["discrepancyId"].asString(),
             )
         }
     }
@@ -71,6 +73,8 @@ class AccessRulesTest : ApiTest() {
 
         "POST /promotions" ->
             mapOf("productId" to ids["productId"], "name" to "A", "kind" to "PERCENT_OFF", "rateMillionths" to 1)
+
+        "POST /discrepancies/{discrepancyId}/closing" -> mapOf("note" to "Looked at it")
 
         "GET /users", "GET /stores", "GET /registers" -> null
 

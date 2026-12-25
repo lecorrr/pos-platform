@@ -93,6 +93,7 @@ class JournalTest : ApiTest() {
         assertThat(answers).containsOnly(200)
         assertThat(count(shop, "journal_entries")).isEqualTo(21)
         assertThat(count(shop, "cash_movements")).isEqualTo(20)
+        assertThat(shop.discrepancies()).isEmpty()
     }
 
     private fun count(shop: Shop, table: String): Int = TestDatabase.asMerchant(shop.merchantId) {

@@ -19,6 +19,7 @@ class OperationsTest : ApiTest() {
             .contains(
                 "http_server_requests_seconds_bucket",
                 "hikaricp_connections_pending",
+                "pos_journal_quarantined_total",
             )
         for (closed in listOf("env", "heapdump", "loggers", "beans", "shutdown")) {
             assertThat(management.send("GET", "/actuator/$closed").status).describedAs(closed).isEqualTo(401)

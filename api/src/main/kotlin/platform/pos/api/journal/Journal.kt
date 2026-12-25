@@ -7,9 +7,12 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.RegisterPrincipal
+import platform.pos.api.contract.office.DiscrepancyKindDto.QUARANTINED_ENTRY
 import platform.pos.api.contract.register.JournalEntryDto
 import platform.pos.api.contract.register.JournalReceiptDto
 import platform.pos.api.contract.register.QuarantinedEntryDto
+import platform.pos.api.discrepancies.Discrepancies
+import platform.pos.api.discrepancies.Finding
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.all
@@ -34,12 +37,17 @@ class Journal(
     private val db: JdbcClient,
     private val batches: NamedParameterJdbcOperations,
     private val transactions: MerchantTransactions,
+    private val discrepancies: Discrepancies,
     private val json: JsonMapper,
     private val meters: MeterRegistry,
     handlers: List<JournalHandler>,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val handlers = handlers.associateBy { it.kind }
+
+    // Made at the start. Prometheus sees a counter grow, but not that one appears, and the first entry in quarantine
+    // is the one that matters.
+    private val quarantined = meters.counter("pos.journal.quarantined")
 
     fun append(caller: RegisterPrincipal, entries: List<JournalEntryDto>): JournalReceiptDto {
         requireConsecutive(entries)
@@ -115,7 +123,7 @@ class Journal(
     private fun store(till: Till, entries: List<JournalEntry>) {
         if (entries.isEmpty()) return
         insert(entries)
-        entries.forEach { entry -> apply(entry)?.let { problem -> setQuarantineReason(entry, problem) } }
+        entries.forEach { entry -> apply(entry)?.let { problem -> quarantine(entry, problem) } }
         db.sql(
             "UPDATE registers SET last_seq = :seq, last_seen_at = now() WHERE register_id = :register",
             "seq" to entries.last().seq,
@@ -164,6 +172,19 @@ class Journal(
             log.error("Entry {} failed", entry.subject, failure)
             "The server failed on it: ${failure.javaClass.simpleName}"
         }
+    }
+
+    private fun quarantine(entry: JournalEntry, problem: String) {
+        setQuarantineReason(entry, problem)
+        val finding = Finding(
+            QUARANTINED_ENTRY,
+            subject = entry.subject,
+            detail = "${entry.kind} number ${entry.seq}: $problem",
+            storeId = entry.till.storeId,
+            registerId = entry.till.registerId,
+        )
+        discrepancies.report(entry.till.merchantId, finding)
+        quarantined.increment()
     }
 
     private fun setQuarantineReason(entry: JournalEntry, reason: String?) {

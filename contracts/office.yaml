@@ -16,6 +16,7 @@ tags:
   - name: Users
   - name: Stores
   - name: Catalog
+  - name: Discrepancies
 paths:
   /session:
     post:
@@ -328,6 +329,42 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /discrepancies:
+    get:
+      tags: [Discrepancies]
+      operationId: listDiscrepancies
+      parameters:
+        - name: open
+          in: query
+          description: Only those nobody has closed yet
+          schema: { type: boolean, default: true }
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: What does not add up, the latest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscrepancyPage" }
+  /discrepancies/{discrepancyId}/closing:
+    post:
+      tags: [Discrepancies]
+      operationId: closeDiscrepancy
+      parameters:
+        - { name: discrepancyId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClosingRequest" }
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Discrepancy" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     session:
@@ -529,3 +566,48 @@ components:
       properties:
         jurisdiction: { type: string, minLength: 1, maxLength: 100, example: New York State }
         rateMillionths: { type: integer, format: int32, minimum: 1, maximum: 300000 }
+    DiscrepancyKind:
+      type: string
+      description: |
+        - QUARANTINED_ENTRY: a journal entry the server could not use
+        - PRICE_DIFFERS: the till charged something else than the price book says
+        - REWARD_WITHOUT_POINTS: a loyalty reward without points set aside for it
+        - REFUND_WITHOUT_SALE: the sale of a refund is unknown, or its till was not online yet
+        - REFUND_TOO_LARGE: more was given back than sold or paid
+        - DRAWER_DIFFERS: the counted cash is not what it should be
+        - PAID_WITHOUT_SALE: the processor paid out a card payment that no till knows
+        - CARD_AMOUNT_DIFFERS: the processor paid out another amount than the till recorded
+        - NOT_SETTLED: a card payment is missing from the settlement files for more than three days
+      enum:
+        [QUARANTINED_ENTRY, PRICE_DIFFERS, REWARD_WITHOUT_POINTS, REFUND_WITHOUT_SALE, REFUND_TOO_LARGE, DRAWER_DIFFERS,
+         PAID_WITHOUT_SALE, CARD_AMOUNT_DIFFERS, NOT_SETTLED]
+    Discrepancy:
+      type: object
+      required: [discrepancyId, kind, detail, foundAt]
+      properties:
+        discrepancyId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DiscrepancyKind" }
+        detail: { type: string }
+        storeId: { type: string, format: uuid }
+        registerId: { type: string, format: uuid }
+        saleId: { type: string, format: uuid }
+        expectedCents: { type: integer, format: int64 }
+        actualCents: { type: integer, format: int64 }
+        foundAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time }
+        closedBy: { type: string, description: "A person's name. Missing when it resolved itself" }
+        closingNote: { type: string }
+    DiscrepancyPage:
+      type: object
+      required: [items, openCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Discrepancy" }
+        openCount: { type: integer, format: int64 }
+        next: { type: string }
+    ClosingRequest:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 500 }
