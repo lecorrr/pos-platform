@@ -10,7 +10,7 @@ import kotlin.time.Duration
 data class Member(val memberId: String, val phone: String, val pointsBefore: Long)
 
 /** What all tills share: the people, their cards and the receipts in their pockets. */
-class Town(val bank: Bank, val members: List<Member>) {
+class Town(val bank: Bank, val members: List<Member>, val acceptsPoints: Boolean) {
     val stopwatch = Stopwatch()
     private val receipts = mutableListOf<String>()
 

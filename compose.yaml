@@ -81,6 +81,10 @@ services:
     build: ci/tools
     image: pos-tools:local
     profiles: [tools]
+    # Which passwords the database has: a drill raises the number, as you would in the tfvars of other environments.
+    env_file:
+      - path: .local/passwords.env
+        required: false
     environment:
       AWS_CONFIG_FILE: /work/ci/aws-config
       AWS_PROFILE: local

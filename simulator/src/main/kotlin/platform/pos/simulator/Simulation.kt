@@ -27,6 +27,8 @@ import kotlin.time.TimeSource
  * @property liveFor how long they work in the present after that
  * @property pause between two customers in the present, on average
  * @property mistakes whether people make some, which the server should find
+ * @property isCalm nobody changes a price or pays with points, the two things that a till cannot tell the server again
+ *     after a restore from a backup
  */
 data class Plan(
     val stores: Int,
@@ -37,6 +39,7 @@ data class Plan(
     val pause: Duration = Duration.ZERO,
     val troubles: Troubles = Troubles.NONE,
     val mistakes: Boolean = false,
+    val isCalm: Boolean = false,
     val seed: Long = 1,
     val runName: String = "",
 )
@@ -61,7 +64,7 @@ class Simulation(
         val before = report()
         val knownDiscrepancies = office.openDiscrepancies().map { it.discrepancyId }.toSet()
         val tills = openStores()
-        val town = Town(bank, signUpMembers(tills.first()))
+        val town = Town(bank, signUpMembers(tills.first()), acceptsPoints = !plan.isCalm)
         val crews = tills.map {
             SimulatedTill(it.fileName.toString(), it, town, plan.troubles, Random(random.nextLong()))
         }
@@ -135,7 +138,7 @@ class Simulation(
 
     private suspend fun work(crews: List<SimulatedTill>) = coroutineScope {
         val ownersRandom = Random(random.nextLong())
-        val owner = launch { Chain(office, ownersRandom).keepChangingPrices(2.seconds) }
+        val owner = launch { if (!plan.isCalm) Chain(office, ownersRandom).keepChangingPrices(2.seconds) }
         crews.map { crew ->
             val days = (plan.days downTo 1).map { customersOf(today.minusDays(it.toLong())) }
             launch(Dispatchers.IO) {

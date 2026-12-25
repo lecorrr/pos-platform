@@ -14,6 +14,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
@@ -54,6 +55,7 @@ class Office(private val address: String) : AutoCloseable {
         letCancellingWin()
     }
     private val json = Json { ignoreUnknownKeys = true }
+    private var credentials: CredentialsDto? = null
 
     override fun close() = client.close()
 
@@ -62,7 +64,9 @@ class Office(private val address: String) : AutoCloseable {
         // The first answer brings the cookie that every change needs. Nobody is signed in yet, so it is a 401.
         client.request("$address$API/session")
         if (invitation != null) change(HttpMethod.Post, "/invitations/$invitation", NewPasswordDto(password))
-        return change(HttpMethod.Post, "/session", CredentialsDto(email, password)).read()
+        val user = change(HttpMethod.Post, "/session", CredentialsDto(email, password)).read<CurrentUserDto>()
+        credentials = CredentialsDto(email, password)
+        return user
     }
 
     suspend fun createStore(store: StoreRequestDto): StoreDto = change(HttpMethod.Post, "/stores", store).read()
@@ -125,19 +129,31 @@ class Office(private val address: String) : AutoCloseable {
 
     private fun Map<String, String>.entry(name: String) = entries.first { it.key.equals(name, ignoreCase = true) }.value
 
-    private suspend fun ask(path: String, vararg parameters: Pair<String, String?>): HttpResponse =
+    private suspend fun ask(path: String, vararg parameters: Pair<String, String?>): HttpResponse = signedIn(path) {
         client.request("$address$API$path") { parameters.forEach { (name, value) -> parameter(name, value) } }
-            .orFail(path)
+    }
 
     private suspend inline fun <reified T : Any> change(
         method: HttpMethod,
         path: String,
         body: T? = null,
-    ): HttpResponse = client.request("$address$API$path") {
-        this.method = method
-        header("X-XSRF-TOKEN", client.cookies(address)["XSRF-TOKEN"]?.value)
-        if (body != null) setBody(TextContent(json.encodeToString(body), ContentType.Application.Json))
-    }.orFail(path)
+    ): HttpResponse = signedIn(path) {
+        client.request("$address$API$path") {
+            this.method = method
+            header("X-XSRF-TOKEN", client.cookies(address)["XSRF-TOKEN"]?.value)
+            if (body != null) setBody(TextContent(json.encodeToString(body), ContentType.Application.Json))
+        }
+    }
+
+    /** Sessions end, for instance after a restore from a backup. Then the owner signs in again. */
+    private suspend fun signedIn(path: String, request: suspend () -> HttpResponse): HttpResponse {
+        val answer = request()
+        val known = credentials
+        if (answer.status != HttpStatusCode.Unauthorized || known == null) return answer.orFail(path)
+        credentials = null
+        signIn(known.email, known.password)
+        return request().orFail(path)
+    }
 
     private suspend fun HttpResponse.orFail(path: String): HttpResponse {
         if (!status.isSuccess()) throw OfficeFailed(status.value, "$path answered ${status.value}: ${bodyAsText()}")

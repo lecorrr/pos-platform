@@ -254,7 +254,7 @@ class SimulatedTill(
         repeat(random.nextInt(1, 6)) { cart.add(town.favourite(random), QUANTITIES.random(random)) }
         val member = town.members.randomOrNull(random).takeIf { random.nextInt(3) == 0 }
         val loyalty = member?.let {
-            val points = if (random.nextInt(4) == 0) till.member(it.phone).points else 0
+            val points = if (random.nextInt(4) == 0 && town.acceptsPoints) till.member(it.phone).points else 0
             Loyalty(it.memberId, spendPoints = points)
         }
         val payWith = if (random.nextInt(100) < 70) {

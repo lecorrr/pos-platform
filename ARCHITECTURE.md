@@ -131,6 +131,8 @@ Production only gets releases that have passed on staging, and a person says yes
 | The database is lost | It is restored to a point in time. The tills notice that the server knows less than they do, and hand over the rest again |
 | A till breaks | A new one takes over its number and goes on from what the server has. What only the broken disk had is lost, unless somebody can read it |
 
+`docs/drills.md` shows six of these happening while the tills sell.
+
 ## Threat model
 
 Who sends what: tills hand over journals; owners and managers use the page; processors write the
