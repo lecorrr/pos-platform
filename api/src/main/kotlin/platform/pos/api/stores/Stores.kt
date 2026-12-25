@@ -4,6 +4,10 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.OfficePrincipal
+import platform.pos.api.access.RegisterTokens
+import platform.pos.api.contract.office.EnrolmentCodeDto
+import platform.pos.api.contract.office.RegisterInfoDto
+import platform.pos.api.contract.office.RegisterRequestDto
 import platform.pos.api.contract.office.StoreDto
 import platform.pos.api.contract.office.StoreRequestDto
 import platform.pos.api.platform.ApiProblem
@@ -11,12 +15,19 @@ import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.all
 import platform.pos.api.platform.one
+import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
 import java.time.ZoneId
+import java.util.UUID
 
-/** The stores of a merchant. */
+/** Stores and the tills in them. */
 @Service
-class Stores(private val db: JdbcClient, private val transactions: MerchantTransactions, private val audit: AuditLog) {
+class Stores(
+    private val db: JdbcClient,
+    private val transactions: MerchantTransactions,
+    private val tokens: RegisterTokens,
+    private val audit: AuditLog,
+) {
     fun list(caller: OfficePrincipal): List<StoreDto> = transactions.read(caller.merchantId) {
         db.sql("SELECT store_id, name, address, time_zone, cash_rounding FROM stores ORDER BY name").all()
     }
@@ -47,9 +58,48 @@ class Stores(private val db: JdbcClient, private val transactions: MerchantTrans
         }
     }
 
+    fun listRegisters(caller: OfficePrincipal): List<RegisterInfoDto> =
+        transactions.read(caller.merchantId) { db.sql("$REGISTER ORDER BY registers.name, register_id").all() }
+
+    fun createRegister(caller: OfficePrincipal, request: RegisterRequestDto): EnrolmentCodeDto =
+        transactions.write(caller.merchantId) {
+            db.sql("SELECT store_id FROM stores WHERE store_id = :store", "store" to request.storeId).oneOrNull<UUID>()
+                ?: throw ApiProblem.notFound("store")
+            val sql = """
+                INSERT INTO registers (merchant_id, store_id, name) VALUES (:merchant, :store, :name)
+                RETURNING register_id
+            """
+            val registerId = orConflict("A register of this store has this name already") {
+                db.sql(sql, "merchant" to caller.merchantId, "store" to request.storeId, "name" to request.name)
+                    .one<UUID>()
+            }
+            issueCode(caller, registerId)
+        }
+
+    fun issueEnrolmentCode(caller: OfficePrincipal, registerId: UUID): EnrolmentCodeDto =
+        transactions.write(caller.merchantId) { issueCode(caller, registerId) }
+
+    private fun issueCode(caller: OfficePrincipal, registerId: UUID): EnrolmentCodeDto {
+        val register = register(registerId)
+        val (code, expiresAt) = tokens.issueCode(caller.merchantId, registerId)
+        audit.add(caller.merchantId, caller.userId, "enrolment-code-issued", registerId)
+        return EnrolmentCodeDto(register, code, expiresAt)
+    }
+
+    private fun register(registerId: UUID): RegisterInfoDto =
+        db.sql("$REGISTER WHERE register_id = :register", "register" to registerId).oneOrNull()
+            ?: throw ApiProblem.notFound("register")
+
     private fun <T> orConflict(detail: String, work: () -> T): T = try {
         work()
     } catch (_: DuplicateKeyException) {
         throw ApiProblem.conflict("name-in-use", detail)
+    }
+
+    private companion object {
+        const val REGISTER = """
+            SELECT register_id, store_id, name, token_hash IS NOT NULL AS enrolled, last_seq, last_seen_at
+            FROM registers LEFT JOIN register_tokens USING (merchant_id, register_id)
+        """
     }
 }

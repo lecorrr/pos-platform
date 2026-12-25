@@ -15,8 +15,11 @@ class StoresTest : ApiTest() {
             "timeZone" to "America/New_York",
             "cashRounding" to "NONE",
         )
+        val register = mapOf("storeId" to shop.storeId, "name" to "Front")
+        shop.owner.post("/registers", register)
 
         assertThat(shop.owner.post("/stores", store).code).isEqualTo("name-in-use")
+        assertThat(shop.owner.post("/registers", register).code).isEqualTo("name-in-use")
         assertThat(Shop(http).owner.get("/stores").body).describedAs("another merchant may use it").hasSize(1)
     }
 

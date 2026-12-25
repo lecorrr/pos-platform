@@ -31,11 +31,13 @@ class AccessRulesTest : ApiTest() {
         val ids: Map<String, String>
 
         init {
+            val till = shop.owner.post("/registers", mapOf("storeId" to shop.storeId, "name" to "Front"))
             shop.manager()
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
                     .first { it["role"].asString() == "MANAGER" }["userId"].asString(),
                 "storeId" to shop.storeId,
+                "registerId" to till["register"]["registerId"].asString(),
             )
         }
     }
@@ -48,7 +50,9 @@ class AccessRulesTest : ApiTest() {
         "POST /stores" ->
             mapOf("name" to "Queens", "address" to "1", "timeZone" to "America/New_York", "cashRounding" to "NONE")
 
-        "GET /users", "GET /stores" -> null
+        "POST /registers" -> mapOf("storeId" to ids["storeId"], "name" to "Till ${UUID.randomUUID()}")
+
+        "GET /users", "GET /stores", "GET /registers" -> null
 
         else -> if (operation.method in setOf("GET", "DELETE")) null else emptyMap<String, Any>()
     }

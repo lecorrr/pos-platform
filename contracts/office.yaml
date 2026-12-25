@@ -150,6 +150,48 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
         "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /registers:
+    get:
+      tags: [Stores]
+      operationId: listRegisters
+      responses:
+        "200":
+          description: All registers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RegisterInfo" }
+    post:
+      tags: [Stores]
+      operationId: createRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: The register, and the code to type into the till
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnrolmentCode" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /registers/{registerId}/enrolment-code:
+    post:
+      tags: [Stores]
+      operationId: issueEnrolmentCode
+      summary: A new code, for a till that was replaced
+      parameters:
+        - { name: registerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201":
+          description: The code. The old till keeps working until the new one uses it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnrolmentCode" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
 components:
   securitySchemes:
     session:
@@ -232,3 +274,26 @@ components:
         address: { type: string }
         timeZone: { type: string }
         cashRounding: { $ref: "common.yaml#/components/schemas/CashRounding" }
+    RegisterRequest:
+      type: object
+      required: [storeId, name]
+      properties:
+        storeId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 60 }
+    RegisterInfo:
+      type: object
+      required: [registerId, storeId, name, enrolled, lastSeq]
+      properties:
+        registerId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        name: { type: string }
+        enrolled: { type: boolean }
+        lastSeq: { type: integer, format: int64 }
+        lastSeenAt: { type: string, format: date-time }
+    EnrolmentCode:
+      type: object
+      required: [register, code, expiresAt]
+      properties:
+        register: { $ref: "#/components/schemas/RegisterInfo" }
+        code: { type: string }
+        expiresAt: { type: string, format: date-time }
