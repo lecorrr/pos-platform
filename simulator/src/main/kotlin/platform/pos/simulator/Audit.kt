@@ -74,6 +74,16 @@ class Books private constructor(private val sales: List<SaleDto>, private val re
     val cardPayments: Map<String, Long> =
         sales.flatMap { it.tenders.cards(1) }.toMap() + refunds.flatMap { it.tenders.cards(-1) }
 
+    /** How the points of the members changed, with one point per dollar. */
+    fun points(): Map<String, Long> {
+        val refundedCents = refunds.groupingBy { it.saleId }.fold(0L) { sum, refund -> sum + refund.netCents }
+        return sales.filter { it.memberId != null }.groupingBy { it.memberId.orEmpty() }.fold(0L) { sum, sale ->
+            val earned = sale.netCents / 100
+            val takenBack = if (sale.netCents == 0L) 0 else earned * (refundedCents[sale.saleId] ?: 0) / sale.netCents
+            sum + earned - takenBack - sale.rewardCents
+        }
+    }
+
     companion object {
         fun of(journals: List<Path>): Books {
             val entries = journals.flatMap { directory ->

@@ -3,8 +3,11 @@ package platform.pos.simulator
 import kotlin.math.pow
 import kotlin.random.Random
 
-/** What all tills share: the card processor, and the receipts in the pockets of the customers. */
-class Town(val bank: Bank) {
+/** @property pointsBefore what the member had when the simulation started */
+data class Member(val memberId: String, val phone: String, val pointsBefore: Long)
+
+/** What all tills share: the people, their cards and the receipts in their pockets. */
+class Town(val bank: Bank, val members: List<Member>) {
     private val receipts = mutableListOf<String>()
 
     /** Some things sell a lot better than others. */

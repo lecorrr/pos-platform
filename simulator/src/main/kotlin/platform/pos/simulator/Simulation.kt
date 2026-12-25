@@ -5,6 +5,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import platform.pos.register.HttpPosServer
+import platform.pos.register.Refused
+import platform.pos.register.accessOf
 import platform.pos.register.enrol
 import java.nio.file.Path
 import java.time.DayOfWeek
@@ -30,7 +32,7 @@ data class Plan(
 
 /**
  * Lets a chain of stores work, and then compares everybody's numbers: the journals of the tills, the reports of the
- * server, and the bank.
+ * server, the bank, and the points of the members.
  */
 class Simulation(
     private val office: Office,
@@ -47,7 +49,7 @@ class Simulation(
     suspend fun run(): List<String> {
         val before = report()
         val tills = openStores()
-        val town = Town(bank)
+        val town = Town(bank, signUpMembers(tills.first()))
         val crews = tills.map {
             SimulatedTill(it.fileName.toString(), it, town, Random(random.nextLong()))
         }
@@ -68,6 +70,11 @@ class Simulation(
         return listOfNotNull(
             difference("The daily report", books.totals, report() - before),
             difference("The card payments", books.cardPayments, bank.payments()),
+            difference(
+                "The points",
+                pointsBy(books, town.members),
+                pointsAtTheServer(crews.first().directory, town.members),
+            ),
         )
     }
 
@@ -89,6 +96,22 @@ class Simulation(
             }
         }
     }
+
+    private suspend fun signUpMembers(till: Path): List<Member> = atTheServer(till) { server ->
+        MEMBER_NAMES.mapIndexed { index, name ->
+            // Numbers from 555-0100 to 555-0199 belong to nobody.
+            val phone = "+1${AREA_CODES[index % AREA_CODES.size]}55501%02d".format(index)
+            val member = try {
+                server.join(phone, name)
+            } catch (_: Refused) {
+                server.member(phone)
+            }
+            Member(member.memberId, phone, member.points)
+        }
+    }
+
+    private suspend fun <T> atTheServer(till: Path, ask: suspend (HttpPosServer) -> T): T =
+        HttpPosServer(address, checkNotNull(accessOf(till)).token).use { ask(it) }
 
     private suspend fun work(crews: List<SimulatedTill>) = coroutineScope {
         crews.map { crew ->
@@ -113,5 +136,21 @@ class Simulation(
             val hours = (peak + random.nextDouble(-3.0, 3.0) * random.nextDouble()).coerceIn(0.0, 11.5)
             opening.plusMillis((hours * 3_600_000).toLong())
         }.sorted()
+    }
+
+    private fun pointsBy(books: Books, members: List<Member>): Map<String, Long> {
+        val changes = books.points()
+        return members.associate { it.phone to it.pointsBefore + (changes[it.memberId] ?: 0) }
+    }
+
+    private suspend fun pointsAtTheServer(till: Path, members: List<Member>): Map<String, Long> =
+        atTheServer(till) { server -> members.associate { it.phone to server.member(it.phone).points } }
+
+    private companion object {
+        val AREA_CODES = listOf(212, 347, 646, 718, 917)
+        val MEMBER_NAMES = listOf(
+            "Harper", "Ezra", "Luna", "Miles", "Ivy", "Theo", "Nora", "Jude", "Cora", "Felix", "Iris", "Owen", "Ruth",
+            "Hugo", "Elsa", "Dean", "June", "Cole", "Vera", "Finn",
+        )
     }
 }

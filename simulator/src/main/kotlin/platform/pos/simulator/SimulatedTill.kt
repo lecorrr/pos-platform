@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.pos.register.CardTerminal
 import platform.pos.register.HttpPosServer
+import platform.pos.register.Loyalty
 import platform.pos.register.NotPossible
 import platform.pos.register.PayWith
 import platform.pos.register.Sync
@@ -123,6 +124,11 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
     private suspend fun Running.sell() {
         val cart = till.newCart()
         repeat(random.nextInt(1, 6)) { cart.add(town.favourite(random), QUANTITIES.random(random)) }
+        val member = town.members.randomOrNull(random).takeIf { random.nextInt(3) == 0 }
+        val loyalty = member?.let {
+            val points = if (random.nextInt(4) == 0) till.member(it.phone).points else 0
+            Loyalty(it.memberId, spendPoints = points)
+        }
         val payWith = if (random.nextInt(100) < 70) {
             PayWith.Card
         } else {
@@ -130,7 +136,7 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
             val total = cart.price().totalCents() + 4
             PayWith.Cash(givenCents = (total + 19_99) / 20_00 * 20_00)
         }
-        town.keepReceipt(till.sell(cart, payWith).code)
+        town.keepReceipt(till.sell(cart, payWith, loyalty).code)
     }
 
     private suspend fun Running.refund() {
