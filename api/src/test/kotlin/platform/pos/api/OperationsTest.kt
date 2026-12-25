@@ -58,10 +58,12 @@ class OperationsTest : ApiTest() {
     fun `a character that PostgreSQL cannot store is a mistake of the caller`() {
         val shop = Shop(http)
         val product = mapOf("sku" to "A", "name" to "Mug\u0000", "taxCategory" to "general", "priceCents" to 1000)
+        val member = mapOf("phone" to "+12125550100", "name" to "Mia\u0000")
 
         val answers = listOf(
             shop.owner.put("/products", mapOf("products" to listOf(product))),
             shop.owner.get("/products?search=%00"),
+            shop.till().api.post("/members", member),
         )
 
         assertThat(answers).allSatisfy {

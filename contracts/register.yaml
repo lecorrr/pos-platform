@@ -17,6 +17,7 @@ tags:
   - name: PriceBook
   - name: Journal
   - name: SoldSales
+  - name: Members
 paths:
   /enrolment:
     post:
@@ -114,6 +115,44 @@ paths:
               schema: { $ref: "#/components/schemas/SoldSale" }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /members/lookup:
+    post:
+      tags: [Members]
+      operationId: findMember
+      summary: Find a loyalty member by phone number
+      description: The number is in the body, because addresses end up in the logs of every proxy on the way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "common.yaml#/components/schemas/MemberLookup" }
+      responses:
+        "200":
+          description: The member
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Member" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /members:
+    post:
+      tags: [Members]
+      operationId: joinMember
+      summary: Sign up a member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberRequest" }
+      responses:
+        "201":
+          description: The member, without points yet
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Member" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     registerToken:
@@ -396,3 +435,9 @@ components:
         refundedQuantity: { type: integer, format: int32 }
         netCents: { type: integer, format: int64 }
         taxCents: { type: integer, format: int64 }
+    MemberRequest:
+      type: object
+      required: [phone, name]
+      properties:
+        phone: { $ref: "common.yaml#/components/schemas/Phone" }
+        name: { type: string, minLength: 1, maxLength: 100 }

@@ -57,6 +57,26 @@ components:
       minimum: 0
       maximum: 100000000
       description: At most a million dollars
+    Phone:
+      type: string
+      pattern: "^\\+1[2-9][0-9]{9}$"
+      example: "+12125550123"
+    MemberLookup:
+      type: object
+      description: The number is in a body, because addresses end up in the logs of every proxy on the way.
+      required: [phone]
+      properties:
+        phone: { $ref: "#/components/schemas/Phone" }
+    Member:
+      type: object
+      required: [memberId, name, points]
+      properties:
+        memberId: { type: string, format: uuid }
+        name: { type: string }
+        points:
+          type: integer
+          format: int64
+          description: One point is one cent. Below zero when a sale was refunded after its points were spent
     CashRounding:
       type: string
       enum: [NONE, NEAREST_NICKEL]
