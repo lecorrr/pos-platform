@@ -46,6 +46,7 @@ make up        # builds everything and starts it: about five minutes
 make demo      # three stores sell for two weeks, with power cuts and mistakes, and everything has to add up
 make e2e       # clicks through the back office in a real browser
 make drills    # breaks it in six ways while the tills sell: about a quarter of an hour
+make stress    # far too much load, then the drills, and a list of what held at the end: half an hour
 ```
 
 `make demo` prints an address, a name and a password to sign in with. `make` lists the other commands.

@@ -2,7 +2,7 @@
 # Node 22.22 or newer. Nothing in here talks to the real AWS: that is what Jenkins and ci/ are for.
 
 .DEFAULT_GOAL := help
-.PHONY: help up demo deploy e2e drills jenkins reports load check check-code check-page check-configuration format down purge
+.PHONY: help up demo deploy e2e drills stress jenkins reports load check check-code check-page check-configuration format down purge
 
 # Every build is a release of its own, because one that is out never changes.
 RELEASE ?= local-$(shell date +%m%d-%H%M%S)
@@ -29,6 +29,9 @@ e2e: ## Let a new merchant sell on the running platform, and click through the b
 
 drills: ## Break the running platform in several ways and watch it recover
 	local/drills.sh
+
+stress: ## Far too much load for the running platform, then the drills, then a list of what held: half an hour
+	local/stress.sh
 
 jenkins: ## Start a Jenkins that builds your commits and deploys them to the running platform
 	local/jenkins.sh

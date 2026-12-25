@@ -14,7 +14,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: what the modules own, what they m
 | Layout of everything | `make format` |
 | Try a change | `make up` once, then `make deploy` after each change |
 | Try a change of the page | `cd backoffice && npm run dev`, while the platform runs |
-| Whether it still adds up | `make e2e`, and `make drills` for anything about failures |
+| Whether it still adds up | `make e2e`, `make drills` for anything about failures, `local/stress.sh rush` for anything about load |
 
 Tests start their own PostgreSQL and AWS emulator in Docker. Nothing needs to run before.
 

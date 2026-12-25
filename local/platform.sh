@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# How local/drills.sh looks at the running platform. It sets "logs", the folder for its logs, reads this file and then
-# has
+# How local/drills.sh and local/stress.sh look at the running platform. They set "logs", the folder for their logs, read
+# this file and then have
 #
 #   say                a line with the time in front
 #   as_administrator   a command of the tools that may do everything in the emulator

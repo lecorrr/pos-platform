@@ -25,7 +25,11 @@ test("a sale shows what was bought, and has a receipt", async ({ page }) => {
     page.waitForEvent("popup"),
     page.getByRole("link", { name: "Receipt of the customer" }).click(),
   ]);
-  await expect(receipt.getByRole("rowheader", { name: "Total", exact: true })).toBeVisible();
+  // With a lot to do it comes later. Until then a page asks the customer to open it again.
+  await expect(async () => {
+    if (await receipt.getByRole("heading", { name: "on its way" }).isVisible()) await receipt.reload();
+    await expect(receipt.getByRole("rowheader", { name: "Total", exact: true })).toBeVisible({ timeout: 2_000 });
+  }).toPass();
 });
 
 test("a product gets a price and a promotion, and is no longer sold", async ({ page }) => {

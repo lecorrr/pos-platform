@@ -44,6 +44,9 @@ services:
       # Its own name, which is in the addresses that it gives out, and the address that functions are given for AWS.
       MINISTACK_HOST: aws.localhost
       AWS_ENDPOINT_URL: http://aws.localhost:4566
+      # The load balancer needs a thread for every request that is on its way, and has four more of them than there are
+      # processors. This is for 32, the most it can have. On AWS nobody waits for one.
+      PYTHON_CPU_COUNT: "28"
       # The database in a volume, not in memory, where it would have 256 MB and take them from everything else.
       RDS_PERSIST: "1"
     volumes:
@@ -80,7 +83,7 @@ services:
     profiles: [tools]
     # Whoever is stopped hears of it. Terraform then finishes what it has begun, and unlocks its state.
     init: true
-    # By this local/drills.sh finds what it has started, see local/platform.sh.
+    # By this local/drills.sh and local/stress.sh find what they have started, see local/platform.sh.
     labels: &labels
       platform.pos.run: ${POS_RUN:-}
     # Which passwords the database has: a drill raises the number, as you would in the tfvars of other environments.
