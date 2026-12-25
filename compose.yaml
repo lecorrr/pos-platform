@@ -25,8 +25,9 @@ x-api: &api
   security_opt: ["no-new-privileges:true"]
   # Half of it for the heap, and Java needs almost 300 MB besides, see api/Dockerfile.
   mem_limit: 768m
-  # When it dies, as on AWS, where systemd does this. Not when the machine starts, because the emulator is gone then.
-  restart: on-failure
+  # When it dies, as on AWS, where systemd does this. Docker also does it when your machine starts, and the emulator is
+  # gone then. So it gives up after two minutes, instead of trying again for ever.
+  restart: on-failure:10
   stop_grace_period: 30s
 
 services:
