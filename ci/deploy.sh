@@ -13,6 +13,11 @@ environment=$1 release=$2
 # In this order, see the modules operator and api: the database is migrated, and then the instances are replaced. So
 # every migration has to suit the release before it too.
 ci/apply.sh "$@"
-ci/await-rollout.sh "$environment"
+if [ "$environment" = local ]; then
+  # Auto Scaling has no real instances in the emulator.
+  local/replace-instances.sh "$release"
+else
+  ci/await-rollout.sh "$environment"
+fi
 ci/release-office.sh "$environment" "$release"
 ci/smoke.sh "$environment" "$release"

@@ -10,3 +10,14 @@ region = us-east-1
 role_arn = arn:aws:iam::333333333333:role/pos-pipeline
 credential_source = Ec2InstanceMetadata
 region = us-east-1
+
+# The emulator. It checks what a role may do, as AWS does, so the pipeline's role is tried out there too.
+[profile local]
+role_arn = arn:aws:iam::000000000000:role/pos-pipeline
+source_profile = local-administrator
+region = us-east-1
+
+[profile local-administrator]
+aws_access_key_id = test
+aws_secret_access_key = test
+region = us-east-1

@@ -1,14 +1,90 @@
-# What a laptop needs containers for.
+# The platform on a laptop. MiniStack plays AWS: Terraform sets everything up in it with the configuration of
+# production, and it checks what each role may do. What it has only on paper are instances, so two containers stand in
+# for those of the API. Start it with "make up", which knows the order.
 
 name: pos
 
+x-api: &api
+  image: localhost:4566/pos-api:${POS_RELEASE:-none}
+  # What the instances get from Terraform, see local/replace-instances.sh.
+  env_file:
+    - path: .local/api.env
+      required: false
+  environment:
+    AWS_ENDPOINT_URL: http://aws.localhost:4566
+    AWS_CONFIG_FILE: /etc/aws-config
+    SPRING_CLOUD_AWS_S3_PATH_STYLE_ACCESS_ENABLED: "true"
+  volumes:
+    - ./local/api-aws-config:/etc/aws-config:ro
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Half of it for the heap, and Java needs almost 300 MB besides, see api/Dockerfile.
+  mem_limit: 768m
+  # When it dies, as on AWS, where systemd does this. Not when the machine starts, because the emulator is gone then.
+  restart: on-failure
+  stop_grace_period: 30s
+
 services:
+  aws:
+    build: local/aws
+    image: pos-aws:local
+    environment:
+      # Checks signatures and policies, as AWS does. Without it every role could do everything.
+      AUTH: "true"
+      MINISTACK_REGION: us-east-1
+      # Functions and databases are containers too, in this network. They come and go with the emulator.
+      LAMBDA_EXECUTOR: docker
+      DOCKER_NETWORK: pos
+      # Its own name, which is in the addresses that it gives out, and the address that functions are given for AWS.
+      MINISTACK_HOST: aws.localhost
+      AWS_ENDPOINT_URL: http://aws.localhost:4566
+      # The database in a volume, not in memory, where it would have 256 MB and take them from everything else.
+      RDS_PERSIST: "1"
+    volumes:
+      # Full control of Docker on this machine: fine on your own laptop, never on a shared server.
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports: ["127.0.0.1:4566:4566"]
+    networks:
+      default:
+        # Browsers take every name that ends in .localhost for this machine, and here these names lead to the same
+        # place. So an address is right on both sides, such as the one that a settlement file is uploaded to.
+        aliases:
+          - aws.localhost
+          - 000000000000.aws.localhost
+          - pos.localhost
+          - receipts.pos.localhost
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:4566/_ministack/health')"]
+      # Often until it is there and seldom afterwards, because each time takes a tenth of a second of a processor.
+      start_period: 2m
+      start_interval: 1s
+      interval: 30s
+
+  # Their addresses are the targets of the load balancer, see infra/platform/environments/local.tfvars.
+  api-1:
+    <<: *api
+    networks: { default: { ipv4_address: 172.30.7.11 } }
+
+  api-2:
+    <<: *api
+    networks: { default: { ipv4_address: 172.30.7.12 } }
+
+  # The containers of the pipeline with the emulator behind them, see ci/run.sh.
+
   # Terraform, the AWS command line and the rest, see ci/tools/Dockerfile.
   tools:
     build: ci/tools
     image: pos-tools:local
     profiles: [tools]
     environment:
+      AWS_CONFIG_FILE: /work/ci/aws-config
+      AWS_PROFILE: local
+      AWS_ENDPOINT_URL: http://aws.localhost:4566
+      # Terraform takes on roles through this one only, and would ask the real AWS without it.
+      AWS_ENDPOINT_URL_STS: http://aws.localhost:4566
+      POS_REGISTRY: localhost:4566
       TERRAFORM_DATA: /terraform
       PLANS: /terraform/plans
       # Its list of known holes, which it looks for a new version of twice a day.
@@ -16,8 +92,18 @@ services:
     volumes:
       # Read only: nothing in here writes to your working copy.
       - .:/work:ro
+      - ./local/curlrc:/root/.curlrc:ro
       - terraform:/terraform
       - /var/run/docker.sock:/var/run/docker.sock
+
+networks:
+  default:
+    name: pos
+    ipam:
+      config:
+        - subnet: 172.30.7.0/24
+          # Everything without a fixed address gets one above those of the API.
+          ip_range: 172.30.7.128/25
 
 volumes:
   terraform:

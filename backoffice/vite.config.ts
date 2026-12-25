@@ -8,8 +8,9 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   server: {
-    // "npm run dev" has a page of its own, and the API of this machine.
-    proxy: { "/api": "http://localhost:8080" },
+    // "npm run dev" has a page of its own, and the API of the local stack. The emulator tells its sites apart by their
+    // names, and not every machine can look those up.
+    proxy: { "/api": { target: "http://127.0.0.1:4566", headers: { host: "pos.localhost:4566" } } },
   },
   test: {
     include: ["src/**/*.test.ts"],

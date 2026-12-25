@@ -63,8 +63,8 @@ start tflint tflint --chdir=infra --recursive --config="$PWD/infra/.tflint.hcl" 
 # Without the folders that the other checks write to at the same time: if one is gone when Trivy gets there, it gives up.
 start trivy trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml \
   --skip-dirs '**/build,**/.gradle,**/.kotlin,**/node_modules,**/dist,**/test-results,**/.terraform,.local' .
-start scripts shellcheck --external-sources ci/*.sh
-start images hadolint api/Dockerfile ci/tools/Dockerfile
+start scripts shellcheck --external-sources ci/*.sh local/*.sh
+start images hadolint api/Dockerfile ci/tools/Dockerfile local/aws/Dockerfile
 start runbook runbook
 start workflows actionlint .github/workflows/*.yml
 start secrets gitleaks dir --no-banner --redact --config .gitleaks.toml .

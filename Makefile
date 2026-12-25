@@ -1,10 +1,25 @@
-# What can be done with this repository. It needs Docker with Compose, Java 21 and Node 22.22 or newer.
+# What can be done with this repository. Everything runs on your own machine and needs Docker with Compose, Java 21 and
+# Node 22.22 or newer. Nothing in here talks to the real AWS: that is what Jenkins and ci/ are for.
 
 .DEFAULT_GOAL := help
-.PHONY: help check check-code check-page check-configuration format
+.PHONY: help up deploy check check-code check-page check-configuration format down purge
+
+# Every build is a release of its own, because one that is out never changes.
+RELEASE ?= local-$(shell date +%m%d-%H%M%S)
+RELEASE := $(RELEASE)
+PLATFORM ?= linux/$(shell docker version --format '{{.Server.Arch}}')
 
 help: ## Show this
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z0-9-]+:.*## / { printf "%-20s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+up: ## Start the whole platform here: AWS in an emulator, two instances of the API
+	ci/build.sh $(RELEASE) $(PLATFORM)
+	local/up.sh $(RELEASE)
+
+deploy: ## Build what is here now and roll it out to the running platform
+	ci/build.sh $(RELEASE) $(PLATFORM)
+	ci/publish.sh local $(RELEASE)
+	ci/deploy.sh local $(RELEASE)
 
 check: check-code check-page check-configuration ## Everything the pipeline checks, faster with "make -j3 check"
 
@@ -21,3 +36,9 @@ format: ## Format everything
 	./gradlew --quiet spotlessApply
 	cd backoffice && npm run --silent format
 	docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR):/work" pos-tools:local terraform fmt -recursive infra
+
+down: ## Stop everything and forget its data. The memory is free again
+	local/down.sh
+
+purge: ## The same, and delete images, volumes and everything that was built. The disk is free again
+	local/purge.sh

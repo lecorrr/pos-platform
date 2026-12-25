@@ -10,10 +10,12 @@ bank, a drawer with money missing.
 
 How it is put together, and why, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Check it
+## Try it
 
 ```bash
-ci/check.sh
+make up
 ```
 
-It needs Java 21, Node 22.22 or newer, and Docker: the tests start their own PostgreSQL. GitHub runs the same script for every commit.
+AWS runs in an emulator on your machine, with the same Terraform that is meant for the real one. `make help`
+shows what else there is, and `make down` gives the memory back. It needs Java 21, Node 22.22 or newer, and
+Docker with Compose.

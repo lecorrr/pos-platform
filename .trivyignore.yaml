@@ -35,7 +35,7 @@ misconfigurations:
     expired_at: 2027-12-31
 
   - id: DS-0002
-    paths: [ci/tools/Dockerfile]
+    paths: [ci/tools/Dockerfile, local/aws/Dockerfile]
     statement: >-
-      The tools of the pipeline talk to Docker. Whoever may do that is root anyway.
+      The tools of the pipeline and the emulator on a laptop start containers. Whoever may do that is root anyway.
     expired_at: 2027-12-31

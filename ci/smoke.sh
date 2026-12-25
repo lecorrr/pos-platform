@@ -12,7 +12,7 @@ outputs=$(ci/terraform.sh "$environment" platform output -json)
 office=$(jq -r .office_address.value <<< "$outputs")
 receipts=$(jq -r .receipts_address.value <<< "$outputs")
 bucket=$(jq -r .office_bucket.value <<< "$outputs")
-s3=https://s3.us-east-1.amazonaws.com
+s3=${AWS_ENDPOINT_URL:-https://s3.us-east-1.amazonaws.com}
 answer=$(mktemp)
 trap 'rm -f "$answer"' EXIT
 failures=0
@@ -41,6 +41,8 @@ expect "Nobody gets a price book without the token of a till" "$office/api/regis
 expect "The metrics are not public" "$office/actuator/prometheus" 200 '<div id="root">'
 expect "A receipt that is not there yet has a friendly page" "$receipts/smoke/not-a-receipt" 404 "<html"
 expect "The bucket of the page is closed" "$s3/$bucket/index.html" 403
-expect "Plain HTTP leads to HTTPS" "http://${office#https://}/" 301
+if [[ $office == https:* ]]; then
+  expect "Plain HTTP leads to HTTPS" "http://${office#https://}/" 301
+fi
 
 [ $failures -eq 0 ] || { echo "$failures of the checks failed" >&2; exit 1; }

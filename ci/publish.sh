@@ -18,7 +18,8 @@ if aws s3 ls "$place/release.json" > /dev/null; then
   exit 0
 fi
 
-registry=$account.dkr.ecr.us-east-1.amazonaws.com
+# The emulator's registry has another address.
+registry=${POS_REGISTRY:-$account.dkr.ecr.us-east-1.amazonaws.com}
 if ! aws ecr describe-images --repository-name pos-api --image-ids "imageTag=$release" > /dev/null 2>&1; then
   aws ecr get-login-password | docker login --username AWS --password-stdin "$registry" > /dev/null 2>&1
   docker tag "pos-api:$release" "$registry/pos-api:$release"

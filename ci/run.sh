@@ -4,7 +4,8 @@
 #   ci/run.sh staging tools terraform version
 #
 # The scripts in here that need the tools come to this one by themselves. The environment decides what is behind the
-# containers: "local" is only this machine, see compose.yaml. All others are accounts of AWS, see ci/compose.yaml.
+# containers: "local" is the emulator on this machine, see compose.yaml. All others are accounts of AWS, see
+# ci/compose.yaml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

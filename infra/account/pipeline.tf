@@ -181,6 +181,16 @@ data "aws_iam_policy_document" "roles" {
     ]
   }
 
+  # The emulator does not know that these calls are about one instance profile. AWS does.
+  dynamic "statement" {
+    for_each = var.is_emulator ? [1] : []
+
+    content {
+      actions   = ["iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:TagInstanceProfile"]
+      resources = ["*"]
+    }
+  }
+
   statement {
     sid       = "GiveRolesToServices"
     actions   = ["iam:PassRole"]

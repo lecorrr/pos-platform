@@ -21,6 +21,10 @@ playwright-report/
 *.tfstate.*
 *.tfplan
 
+# Local settings and what the local stack writes
+.env
+compose.override.yaml
+.local/
 .jqwik-database
 
 # Gradle writes it together with the lock files of the modules, and there is nothing in it.

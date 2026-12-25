@@ -16,6 +16,8 @@ shift 3
 export TF_DATA_DIR=$TERRAFORM_DATA/$configuration-$environment
 account=$(aws sts get-caller-identity --query Account --output text)
 backend=("-backend-config=bucket=pos-$account-state")
+# Only the emulator has an address of its own, and it wants the bucket in the path.
+[ -z "${AWS_ENDPOINT_URL:-}" ] || backend+=("-backend-config=use_path_style=true")
 
 terraform="terraform -chdir=infra/$configuration"
 $terraform init -input=false -reconfigure -lockfile=readonly "${backend[@]}" > /dev/null

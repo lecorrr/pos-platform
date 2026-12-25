@@ -1,0 +1,11 @@
+# For the containers of the API. On AWS the instances get their role from EC2; here a profile takes it on, with the
+# same permissions.
+
+[default]
+role_arn = arn:aws:iam::000000000000:role/pos-local-api
+source_profile = laptop
+region = us-east-1
+
+[profile laptop]
+aws_access_key_id = test
+aws_secret_access_key = test

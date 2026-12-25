@@ -1,4 +1,5 @@
-# The containers in which the pipeline works on environments in AWS. ci/run.sh starts them.
+# The containers in which the pipeline works on environments in AWS. ci/run.sh starts them. For the emulator there are
+# the same ones in the compose.yaml of the repository.
 
 name: pos-ci
 

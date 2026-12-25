@@ -181,6 +181,8 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   image had 19 serious known holes in programs that the API never starts. Without those programs there are
   none, and the image is a fifth smaller. The price: no shell to look around with. Logs, metrics and
   thread dumps (`docs/runbook.md`) have to do.
+- **MiniStack as the emulator.** It checks signatures and policies, and it runs functions and databases as
+  real containers. Two containers stand in for the instances, which it has only on paper.
 
 ## Adding to it
 

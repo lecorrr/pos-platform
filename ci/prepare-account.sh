@@ -10,8 +10,12 @@ cd "$(dirname "$0")/.."
 environment=${1:?Usage: ci/prepare-account.sh <environment> [options of terraform apply]}
 if [ -z "${IN_TOOLS:-}" ]; then
   # Not as the pipeline, whose role does not exist yet.
-  : "${AWS_ACCESS_KEY_ID:?Bring the credentials of an administrator of the account along}"
-  exec ci/run.sh "$environment" tools ci/prepare-account.sh "$@"
+  administrator=(--env AWS_PROFILE=local-administrator)
+  if [ "$environment" != local ]; then
+    : "${AWS_ACCESS_KEY_ID:?Bring the credentials of an administrator of the account along}"
+    administrator=()
+  fi
+  exec ci/run.sh "$environment" "${administrator[@]}" tools ci/prepare-account.sh "$@"
 fi
 
 account=$(aws sts get-caller-identity --query Account --output text)
