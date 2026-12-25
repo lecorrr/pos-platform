@@ -2,6 +2,9 @@ package platform.pos.api
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.security.core.userdetails.UserDetailsService
 
 /** What matters to whoever runs the service. */
 class OperationsTest : ApiTest() {
@@ -15,6 +18,10 @@ class OperationsTest : ApiTest() {
                 "http_server_requests_seconds_bucket",
                 "hikaricp_connections_pending",
             )
+        for (closed in listOf("env", "heapdump", "loggers", "beans", "shutdown")) {
+            assertThat(management.send("GET", "/actuator/$closed").status).describedAs(closed).isEqualTo(401)
+        }
+        assertThat(http.send("GET", "/actuator/health").status).describedAs("on the public port").isEqualTo(401)
     }
 
     @Test
@@ -25,5 +32,10 @@ class OperationsTest : ApiTest() {
         assertThat(answer["status"].asString()).isEqualTo("UP")
         assertThat(answer["version"].asString()).isNotEmpty()
         assertThat(answer.headers["cache-control"]).containsExactly("no-store")
+    }
+
+    @Test
+    fun `Spring has made up no user of its own`(@Autowired users: ObjectProvider<UserDetailsService>) {
+        assertThat(users).isEmpty()
     }
 }
