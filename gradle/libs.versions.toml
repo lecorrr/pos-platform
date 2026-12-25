@@ -1,0 +1,27 @@
+# Every version of the build, in one place. Libraries without a version take it from the Spring Boot BOM.
+
+[versions]
+java = "21"
+springBoot = "4.1.4"
+errorprone = "2.54.0"
+nullaway = "0.14.4"
+jspecify = "1.0.1"
+palantirJavaFormat = "2.103.0"
+kover = "0.9.11"
+
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj = { module = "org.assertj:assertj-core" }
+
+# Plugins that the convention scripts in build-logic apply
+plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.9.0" }
+plugin-errorprone = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version = "5.2.0" }
+plugin-nullaway = { module = "net.ltgt.gradle:gradle-nullaway-plugin", version = "3.3.0" }
+plugin-kover = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }

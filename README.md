@@ -9,3 +9,11 @@ person what does not add up: a price that was changed at the till, a card paymen
 bank, a drawer with money missing.
 
 How it is put together, and why, is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Check it
+
+```bash
+ci/check.sh
+```
+
+It needs Java 21. GitHub runs the same script for every commit.
