@@ -1,5 +1,7 @@
 # pos-platform
 
+[![check](https://github.com/lecorrr/pos-platform/actions/workflows/check.yml/badge.svg)](https://github.com/lecorrr/pos-platform/actions/workflows/check.yml)
+
 Software for a chain of stores in the US: tills that go on selling when the network is gone, a server
 that takes over what they did, and a page for the people who run the stores.
 
@@ -34,6 +36,20 @@ flowchart LR
 ```
 
 Boxes with double edges are SQS queues, each with a dead-letter queue.
+
+## What it has been through
+
+On 25 December 2026, on a desktop with 24 processors, with release 0.1.3:
+
+| | |
+|---|---|
+| Far too much load | 96 tills sold as fast as they could. Their power failed 1,660 times, strangers tried every door, and hundreds of requests never ended. They served 84,585 customers in 98 seconds. The last receipts were ready within eleven minutes, because the emulator makes about 150 of them a second |
+| Six failures while tills sell | An instance is killed, the database freezes, the function for the receipts loses its rights, a release goes out and back, the database is lost and restored, its passwords change. The shops went on selling every time |
+| A busy day | 24 tills with a customer a second. A sale was handed over after 10 ms (median), and after 75 ms at the slowest percent |
+
+After each of them the books of every chain agreed with those of the server: every sale was there, once.
+[docs/drills.md](docs/drills.md) and [docs/performance.md](docs/performance.md) have the details, and what went wrong
+before it held.
 
 ## Run it
 
@@ -102,7 +118,8 @@ till prices
 | `ci` | Jenkins as code: a pipeline that checks, builds once and deploys, and a job that a person starts for production |
 | `monitoring` | Prometheus, Alertmanager and Grafana, with one objective for the tills and alerts on how fast it is being missed |
 
-It has run on the emulator and in Docker. Not done yet:
+No shop uses it. The merchants, their sales and the files of the card processor come from the simulator, and it has only
+run in Docker, with an emulator in the place of AWS. Not done yet:
 
 - **It has never run on the real AWS.** [docs/aws.md](docs/aws.md) says how to set it up, and what the emulator
   could not show.
@@ -120,5 +137,6 @@ It has run on the emulator and in Docker. Not done yet:
 - [docs/jenkins.md](docs/jenkins.md): the two pipelines
 - [docs/runbook.md](docs/runbook.md): what to do when an alarm rings
 - [docs/kotlin-notes.md](docs/kotlin-notes.md): Kotlin, for somebody who comes from Java
+- [CONTRIBUTING.md](CONTRIBUTING.md): one command that checks everything, and the rules of the code
 
 MIT license.
