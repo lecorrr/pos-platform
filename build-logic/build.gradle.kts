@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(libs.plugin.kotlin)
     implementation(libs.plugin.kotlin.spring)
+    implementation(libs.plugin.kotlin.serialization)
     implementation(libs.plugin.spring.boot)
     implementation(libs.plugin.openapi.generator)
     implementation(libs.plugin.spotless)

@@ -25,6 +25,7 @@ class ArchitectureTest {
             "sales" to listOf("access", "discrepancies", "catalog", "journal"),
             "shifts" to listOf("access", "discrepancies", "journal", "sales"),
             "loyalty" to listOf("access", "discrepancies", "journal", "sales"),
+            "receipts" to listOf("journal", "sales"),
             "reports" to listOf("access"),
         )
         val layers = mayUse.keys.fold(layeredArchitecture().consideringOnlyDependenciesInLayers()) { layers, name ->

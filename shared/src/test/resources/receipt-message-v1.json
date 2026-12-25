@@ -1,0 +1,19 @@
+{
+  "merchantId": "0198f0a4-1c5e-7000-8000-000000000001",
+  "receiptToken": "mfrggzdfmztwq2lkmfrggzdfmz",
+  "kind": "SALE",
+  "merchantName": "Hudson Outfitters",
+  "storeName": "Brooklyn",
+  "storeAddress": "210 Atlantic Ave, Brooklyn, NY 11201",
+  "timeZone": "America/New_York",
+  "occurredAt": "2026-12-19T22:41:07Z",
+  "registerName": "Front",
+  "lines": [
+    { "name": "Trail Mix 12 oz", "quantity": 2, "unitPriceCents": 799, "savedCents": 160, "netCents": 1438 }
+  ],
+  "netCents": 1438,
+  "taxes": [{ "rateMillionths": 88750, "taxCents": 128 }],
+  "taxCents": 128,
+  "cashRoundingCents": -1,
+  "tenders": [{ "label": "Cash", "amountCents": 1565 }]
+}

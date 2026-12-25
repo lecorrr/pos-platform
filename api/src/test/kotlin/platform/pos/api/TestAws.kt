@@ -3,6 +3,7 @@ package platform.pos.api
 import org.awaitility.Awaitility.await
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import platform.pos.shared.ReceiptMessage
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder
@@ -10,6 +11,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sqs.SqsClient
 import java.net.URI
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 
 /** One AWS emulator for all tests of this module. */
 object TestAws {
@@ -31,6 +33,14 @@ object TestAws {
     }
 
     fun queueUrl(name: String): String = sqs.getQueueUrl { it.queueName(name) }.queueUrl()
+
+    private val receipts = ConcurrentHashMap<String, ReceiptMessage>()
+
+    /** The message for one receipt. Those of other tests are kept for them. */
+    fun receipt(token: String): ReceiptMessage = eventually {
+        receive(RECEIPTS_QUEUE).map(ReceiptMessage::fromJson).forEach { receipts[it.receiptToken] = it }
+        receipts[token]
+    }
 
     /** Takes what is in a queue right now. */
     fun receive(queue: String): List<String> {
