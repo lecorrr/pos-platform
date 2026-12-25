@@ -2,11 +2,13 @@
 
 [versions]
 java = "21"
+kotlin = "2.3.21"
 springBoot = "4.1.4"
 errorprone = "2.54.0"
 nullaway = "0.14.4"
 jspecify = "1.0.1"
 jqwik = "1.10.2"
+ktlint = "1.8.0"
 palantirJavaFormat = "2.103.0"
 pitest = "1.31.1"
 pitestJunit5 = "1.2.3"
@@ -25,6 +27,7 @@ assertj = { module = "org.assertj:assertj-core" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
 
 # Plugins that the convention scripts in build-logic apply
+plugin-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.9.0" }
 plugin-errorprone = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version = "5.2.0" }
 plugin-nullaway = { module = "net.ltgt.gradle:gradle-nullaway-plugin", version = "3.3.0" }
