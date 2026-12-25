@@ -46,6 +46,10 @@ server:
   port: 8080
   # Requests in progress get 20 seconds to finish; the load balancer stops sending new ones first.
   shutdown: graceful
+  tomcat:
+    # So much of a refused request still gets read and thrown away. Beyond that Tomcat hangs up, and whoever is still
+    # sending sees a broken connection instead of the reason. The limit itself is in BodyLimit.
+    max-swallow-size: 16MB
   compression:
     enabled: true
     mime-types: application/json

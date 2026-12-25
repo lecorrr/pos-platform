@@ -17,6 +17,8 @@ import org.springframework.security.core.userdetails.UserDetailsService
 import org.springframework.web.filter.ServerHttpObservationFilter
 import platform.pos.api.access.SecurityConfig
 import java.io.ByteArrayInputStream
+import java.net.Socket
+import java.net.URI
 import java.util.UUID
 
 /** What matters to whoever runs the service. */
@@ -92,6 +94,21 @@ class OperationsTest : ApiTest() {
         assertThat(large.status).isEqualTo(413)
         assertThat(large.code).isEqualTo("body-too-large")
         assertThat(endless.status).isEqualTo(413)
+    }
+
+    /** Many programs send everything before they read. If the server hangs up meanwhile, they never see why. */
+    @Test
+    fun `whoever sends too much can read that it was too much`() {
+        val body = ByteArray(12 * 1024 * 1024)
+        val head = "POST /api/register/v1/journal HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${body.size}\r\n\r\n"
+
+        val answer =
+            Socket("localhost", URI(address).port).use {
+                it.getOutputStream().write(head.toByteArray() + body)
+                it.getInputStream().bufferedReader().readLine()
+            }
+
+        assertThat(answer).startsWith("HTTP/1.1 413")
     }
 
     @Test
