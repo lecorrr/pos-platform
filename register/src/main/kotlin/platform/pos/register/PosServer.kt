@@ -1,0 +1,27 @@
+package platform.pos.register
+
+import platform.pos.register.contract.JournalEntryDto
+import platform.pos.register.contract.JournalReceiptDto
+import platform.pos.register.contract.PriceBookChangesDto
+import platform.pos.register.contract.RegisterStateDto
+import java.io.IOException
+
+/** Nobody answered, or not our server. The till goes on without it and tries again later. */
+class Unreachable(reason: String, cause: Throwable? = null) : IOException(reason, cause)
+
+/**
+ * The server heard us and said no.
+ *
+ * @property code for programs, see the contract
+ */
+class Refused(val status: Int, val code: String, val detail: String, val expectedSeq: Long? = null) :
+    RuntimeException("$detail ($code)")
+
+/** What a till asks the server. Every call throws [Unreachable] or [Refused] when it does not work. */
+interface PosServer {
+    suspend fun state(): RegisterStateDto
+
+    suspend fun priceBook(since: Long): PriceBookChangesDto
+
+    suspend fun append(entries: List<JournalEntryDto>): JournalReceiptDto
+}
