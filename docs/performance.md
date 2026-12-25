@@ -209,6 +209,19 @@ again:
 Now three reports run at a time on each instance. The others wait for their turn for up to ten seconds (`Bulkhead`),
 and are then asked to try again. The sign-in has a bulkhead too, because checking a password takes 64 MB of memory.
 
+### Requests that never end held two threads each
+
+Whoever begins a request and does not go on keeps one of the 200 threads of an instance until the server gives up. It
+does that after ten seconds now, and with 100 such requests at a time it was still silent for 9.5 of every 20 seconds.
+
+A thread dump showed 100 threads that were reading and 100 that were waiting for them. Tomcat had given up, and had
+answered 408. Then it read on for another ten seconds to throw the rest away, as if the connection could be used once
+more. Meanwhile its watchdog had found the same connection too slow, and had given it to a second thread, which could
+do nothing before the first one was done.
+
+`BrokenRequestCustomizer.kt` ends such a connection after the answer. With the same 100 requests on each instance, the
+slowest percent of all others now takes 288 ms.
+
 ## What did not help
 
 - **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first

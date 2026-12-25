@@ -2,6 +2,7 @@ package platform.pos.api
 
 import jakarta.servlet.http.HttpServletResponse
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatNoException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.ObjectProvider
@@ -109,6 +110,23 @@ class OperationsTest : ApiTest() {
             }
 
         assertThat(answer).startsWith("HTTP/1.1 413")
+    }
+
+    /** Each of them keeps a thread for as long as the server waits. Two hundred, and an instance answers nobody. */
+    @Test
+    fun `whoever stops in the middle of a request is soon given up`() {
+        val half =
+            "POST /api/register/v1/enrolment HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n" +
+                "Content-Length: 1000\r\n\r\n{"
+
+        Socket("localhost", URI(address).port).use {
+            it.getOutputStream().write(half.toByteArray())
+            val answer = it.getInputStream().bufferedReader()
+            it.soTimeout = 15_000
+            assertThat(answer.readLine()).startsWith("HTTP/1.1 4")
+            it.soTimeout = 3_000
+            assertThatNoException().describedAs("waits a second time").isThrownBy { answer.readText() }
+        }
     }
 
     @Test

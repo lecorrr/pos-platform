@@ -50,6 +50,9 @@ server:
     # So much of a refused request still gets read and thrown away. Beyond that Tomcat hangs up, and whoever is still
     # sending sees a broken connection instead of the reason. The limit itself is in BodyLimit.
     max-swallow-size: 16MB
+    # The longest pause in the middle of a request. Whoever stops there keeps one of the 200 threads for so long. With
+    # the minute that Tomcat gives them, a few hundred tills that lose their connection at once silence an instance.
+    connection-timeout: 10s
   compression:
     enabled: true
     mime-types: application/json
