@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.MDC
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
+import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
@@ -87,6 +88,10 @@ class SecurityConfig(private val json: JsonMapper) {
     /** 64 MiB and three rounds: about a quarter of a second, which nobody notices who signs in once. */
     @Bean
     fun passwordEncoder(): PasswordEncoder = Argon2PasswordEncoder(16, 32, 1, 1 shl 16, 3)
+
+    /** Our ids are UUIDs, which a cookie takes as they are. What is not decoded cannot turn into something odd. */
+    @Bean
+    fun sessionCookieCustomizer() = DefaultCookieSerializerCustomizer { it.setUseBase64Encoding(false) }
 
     private fun ExceptionHandlingDsl.answersAsProblems() {
         authenticationEntryPoint = AuthenticationEntryPoint { _, response, _ ->

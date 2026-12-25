@@ -3,6 +3,8 @@ package platform.pos.api.access
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.Shop.Companion.PASSWORD
@@ -66,6 +68,14 @@ class OfficeAccessTest : ApiTest() {
         assertThat(copy.get("/session").status).isEqualTo(401)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = [NUL_IN_BASE64, "00000000-0000-0000-0000-000000000000", "%", "x"])
+    fun `a made-up cookie is no session`(cookie: String) {
+        val answer = http.send("GET", "/api/office/v1/session", mapOf("Cookie" to "SESSION=$cookie"))
+
+        assertThat(answer.status).isEqualTo(401)
+    }
+
     @Test
     fun `a session ends after twelve hours, however busy it was`() {
         val shop = Shop(http)
@@ -76,4 +86,9 @@ class OfficeAccessTest : ApiTest() {
 
     private fun sessionCookie(shop: Shop) = shop.owner.cookies.cookieStore.cookies
         .single { it.name == "SESSION" }
+
+    private companion object {
+        /** PostgreSQL has no place for this character in a text, and refuses to look for one. */
+        const val NUL_IN_BASE64 = "AA=="
+    }
 }
