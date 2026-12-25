@@ -23,6 +23,8 @@ x-api: &api
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  # As many as an instance has on AWS. For every processor that it sees, Java also takes more memory.
+  cpus: 2
   # Half of it for the heap, and Java needs almost 300 MB besides, see api/Dockerfile.
   mem_limit: 768m
   # When it dies, as on AWS, where systemd does this. Docker also does it when your machine starts, and the emulator is
