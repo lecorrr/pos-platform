@@ -25,6 +25,7 @@ deploy: ## Build what is here now and roll it out to the running platform
 	ci/deploy.sh local $(RELEASE)
 
 e2e: ## Let a new merchant sell on the running platform, and click through the back office in a real browser
+	docker compose pull --policy missing browser
 	ci/e2e.sh local
 
 drills: ## Break the running platform in several ways and watch it recover
