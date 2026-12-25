@@ -13,6 +13,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.transaction.CannotCreateTransactionException
+import platform.pos.api.access.SignInRateLimiter
 import platform.pos.api.platform.ProblemFilter
 import platform.pos.schema.TestDatabase
 import platform.pos.schema.update
@@ -27,14 +28,12 @@ class BusyDatabaseTest : ApiTest() {
     @Autowired
     private lateinit var pool: HikariDataSource
 
-    private fun <T> withoutConnections(block: () -> T): T {
-        val taken = mutableListOf<Connection>()
-        try {
-            repeat(pool.maximumPoolSize) { taken += pool.connection }
-            return block()
-        } finally {
-            taken.forEach(Connection::close)
-        }
+    private inner class Crowd : AutoCloseable {
+        private val taken = mutableListOf<Connection>()
+
+        fun takeAllConnections() = repeat(pool.maximumPoolSize) { taken += pool.connection }
+
+        override fun close() = taken.forEach(Connection::close)
     }
 
     @Test
@@ -43,7 +42,8 @@ class BusyDatabaseTest : ApiTest() {
         val till = shop.till()
         val madeUp = mapOf("Cookie" to "SESSION=00000000-0000-0000-0000-000000000000")
         // Each of them waits three seconds for a connection, so they ask side by side.
-        val (needy, strangers) = withoutConnections {
+        val (needy, strangers) = Crowd().use { crowd ->
+            crowd.takeAllConnections()
             val needy = listOf<() -> TestHttp.Answer>(
                 { till.api.get("/state") },
                 { shop.owner.get("/stores") },
@@ -112,6 +112,18 @@ class BusyDatabaseTest : ApiTest() {
 
         assertThat(refused.status).isEqualTo(503)
         assertThat(enrol().status).isEqualTo(201)
+    }
+
+    @Test
+    fun `whoever knows the password gets in, even if the attempt stays counted`(@Autowired limiter: SignInRateLimiter) {
+        val who = Crowd().use { crowd ->
+            limiter.attempt("olga@example.com", "203.0.113.12") {
+                crowd.takeAllConnections()
+                "Olga"
+            }
+        }
+
+        assertThat(who).isEqualTo("Olga")
     }
 
     @Test

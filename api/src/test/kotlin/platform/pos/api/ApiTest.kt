@@ -87,11 +87,12 @@ object TestClock : Clock() {
     private var offset: Duration = Duration.ZERO
 
     fun <T> later(by: Duration, work: () -> T): T {
-        offset = by
+        val before = offset
+        offset = before.plus(by)
         return try {
             work()
         } finally {
-            offset = Duration.ZERO
+            offset = before
         }
     }
 

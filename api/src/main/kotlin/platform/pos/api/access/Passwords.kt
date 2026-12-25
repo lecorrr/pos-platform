@@ -38,20 +38,20 @@ class Passwords(
 
     fun authenticate(address: String, password: String, network: String): Account {
         val email = address.trim().lowercase()
-        rateLimiter.refuseIfTooMany(email, network)
-
-        val account =
-            db.sql("SELECT merchant_id, user_id, password_hash FROM passwords WHERE email = :email", "email" to email)
-                .oneOrNull<Account>()
-        val matches = checks.execute { encoder.matches(password, account?.passwordHash ?: dummyHash) }
-        if (account == null || !matches) {
-            rateLimiter.recordFailure(email, network)
-            throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
-        }
+        val account = rateLimiter.attempt(email, network) { find(email, password) }
+            ?: throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
         transactions.write(account.merchantId) {
             audit.add(account.merchantId, account.userId, "signed-in", account.userId)
         }
         return account
+    }
+
+    private fun find(email: String, password: String): Account? {
+        val account =
+            db.sql("SELECT merchant_id, user_id, password_hash FROM passwords WHERE email = :email", "email" to email)
+                .oneOrNull<Account>()
+        val matches = checks.execute { encoder.matches(password, account?.passwordHash ?: dummyHash) }
+        return account.takeIf { matches }
     }
 
     /** In the transaction of the caller. */

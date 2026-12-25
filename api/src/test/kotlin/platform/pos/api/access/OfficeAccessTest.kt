@@ -1,18 +1,28 @@
 package platform.pos.api.access
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatExceptionOfType
+import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.transaction.support.TransactionTemplate
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
 import platform.pos.api.Shop.Companion.PASSWORD
 import platform.pos.api.TestClock
+import platform.pos.api.platform.ApiProblem
+import platform.pos.shared.SecretToken
 import java.net.URI
 import java.time.Duration
+import java.time.Instant
+import java.time.InstantSource
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.CompletableFuture.supplyAsync
 
 @ResourceLock("clock")
 class OfficeAccessTest : ApiTest() {
@@ -51,8 +61,14 @@ class OfficeAccessTest : ApiTest() {
         assertThat(wrong.body).isEqualTo(unknown.body)
     }
 
+    /** Attempts are counted for each quarter of an hour. Here one has just begun, and does not end during the test. */
+    private fun atTheStartOfAQuarter(work: () -> Unit) {
+        val quarter = Duration.ofMinutes(15).toMillis()
+        TestClock.later(Duration.ofMillis(quarter - TestClock.millis() % quarter), work)
+    }
+
     @Test
-    fun `guessing is slowed down, and only for the one who guesses`() {
+    fun `guessing is slowed down, and only for the one who guesses`() = atTheStartOfAQuarter {
         val shop = Shop(http)
         val guesser = http.Browser("203.0.113.5").also { it.get("/session") }
         val guess = mapOf("email" to shop.ownerEmail, "password" to "wrong wrong wrong")
@@ -72,6 +88,90 @@ class OfficeAccessTest : ApiTest() {
         val disguised = http.Browser("192.0.2.1, 203.0.113.5").also { it.get("/session") }
         assertThat(disguised.post("/session", guess).status).isEqualTo(429)
         TestClock.later(Duration.ofMinutes(15)) { assertThat(guesser.post("/session", guess).status).isEqualTo(401) }
+    }
+
+    @Test
+    fun `guesses at the same moment are counted one by one`() = atTheStartOfAQuarter {
+        val shop = Shop(http)
+        val guess = mapOf("email" to shop.ownerEmail, "password" to "wrong wrong wrong")
+        val guessers = List(30) { http.Browser("203.0.113.6").also { it.get("/session") } }
+
+        val answers = guessers.map { supplyAsync { it.post("/session", guess).status } }.map { it.join() }
+
+        assertThat(answers.groupingBy { it }.eachCount()).isEqualTo(mapOf(401 to 10, 429 to 20))
+    }
+
+    /** Too many others were signing in, for instance, or the database was away. */
+    @Test
+    fun `an attempt whose password nobody looked at does not count`(@Autowired limiter: SignInRateLimiter) =
+        atTheStartOfAQuarter {
+            val attempt = { check: () -> String? -> limiter.attempt("olga@example.com", "203.0.113.7", check) }
+
+            repeat(11) { assertThatIllegalStateException().isThrownBy { attempt { error("nobody had time") } } }
+
+            assertThat(attempt { "Olga" }).isEqualTo("Olga")
+        }
+
+    @Test
+    fun `an attempt is taken back from the quarter that it was counted in`(
+        @Autowired database: JdbcClient,
+        @Autowired transaction: TransactionTemplate,
+    ) {
+        var now = Instant.now().truncatedTo(ChronoUnit.HOURS).minusSeconds(1)
+        val limiter = SignInRateLimiter(database, transaction, InstantSource { now }.withZone(ZoneOffset.UTC))
+        val guess = { limiter.attempt("olga@example.com", "203.0.113.9") { null } }
+
+        limiter.attempt("olga@example.com", "203.0.113.9") {
+            now = now.plusSeconds(2)
+            repeat(10) { guess() }
+            "Olga"
+        }
+
+        assertThatExceptionOfType(ApiProblem::class.java).isThrownBy { guess() }
+    }
+
+    @Test
+    fun `whoever is out of attempts for one address uses up none of the network`(
+        @Autowired limiter: SignInRateLimiter,
+    ) = atTheStartOfAQuarter {
+        val guess = { address: String -> limiter.attempt(address, "203.0.113.10") { null } }
+        repeat(10) { guess("olga@example.com") }
+
+        repeat(41) {
+            assertThatExceptionOfType(ApiProblem::class.java).isThrownBy { guess("olga@example.com") }
+        }
+
+        assertThat(List(40) { guess("$it@example.com") }).containsOnlyNulls()
+    }
+
+    @Test
+    fun `failures are forgotten after a day`(@Autowired limiter: SignInRateLimiter, @Autowired database: JdbcClient) {
+        val network = "203.0.113.11"
+        val counted = {
+            database.sql("SELECT count(*) FROM sign_in_failures WHERE counted_hash = ?")
+                .param(SecretToken.hash(network)).query(Int::class.java).single()
+        }
+        limiter.attempt("olga@example.com", network) { null }
+
+        TestClock.later(Duration.ofHours(23)) { limiter.forget() }
+        assertThat(counted()).isEqualTo(1)
+        TestClock.later(Duration.ofHours(25)) { limiter.forget() }
+        assertThat(counted()).isZero()
+    }
+
+    @Test
+    fun `a network that is out of attempts leaves nothing more behind`(
+        @Autowired limiter: SignInRateLimiter,
+        @Autowired database: JdbcClient,
+    ) = atTheStartOfAQuarter {
+        val guess = { address: String -> limiter.attempt(address, "203.0.113.8") { null } }
+        val rows = { database.sql("SELECT count(*) FROM sign_in_failures").query(Int::class.java).single() }
+        repeat(50) { guess("$it@example.com") }
+        val before = rows()
+
+        assertThatExceptionOfType(ApiProblem::class.java).isThrownBy { guess("one-more@example.com") }
+
+        assertThat(rows()).isEqualTo(before)
     }
 
     @Test
