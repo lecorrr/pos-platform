@@ -6,6 +6,7 @@ import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
 import { SignIn } from "./pages/SignIn";
 import { Stores } from "./pages/Stores";
+import { Taxes } from "./pages/Taxes";
 import { Users } from "./pages/Users";
 import { useChange } from "./ui/Form";
 import { Loaded } from "./ui/Loaded";
@@ -44,6 +45,7 @@ function Office({ user }: { user: CurrentUser }) {
             }
           />
           <Route path="/stores" element={<Stores isOwner={isOwner} />} />
+          <Route path="/stores/:storeId/taxes" element={<Taxes isOwner={isOwner} />} />
           <Route path="/users" element={<Users me={user} />} />
           <Route
             path="*"

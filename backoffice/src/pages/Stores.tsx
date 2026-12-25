@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { answer, api } from "../api/client";
 import type { CashRounding, EnrolmentCode, RegisterInfo, Store } from "../api/office";
 import { registersQuery, storesQuery } from "../api/queries";
@@ -56,6 +57,7 @@ function StoreSection({ store }: { store: Store }) {
       <header className="page-header">
         <h2>{store.name}</h2>
         <div className="actions">
+          <Link to={`/stores/${store.storeId}/taxes`}>Taxes</Link>
           <button type="button" onClick={() => setAdding(true)}>
             Add a register
           </button>
