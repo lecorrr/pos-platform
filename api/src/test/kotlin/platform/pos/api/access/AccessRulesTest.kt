@@ -41,8 +41,9 @@ class AccessRulesTest : ApiTest() {
                 "rateMillionths" to 500_000,
             )
             val promotion = shop.owner.post("/promotions", half)["promotionId"].asString()
-            val till = shop.till()
-            till.send(till.entry("UNKNOWN", emptyMap()))
+            val till = shop.till().loadPrices()
+            val sale = till.sale(product to 1)
+            till.send(sale, till.entry("UNKNOWN", emptyMap()))
             shop.manager()
             ids = mapOf(
                 "userId" to shop.owner.get("/users").body.values()
@@ -51,6 +52,7 @@ class AccessRulesTest : ApiTest() {
                 "registerId" to till.registerId,
                 "productId" to product,
                 "promotionId" to promotion,
+                "saleId" to sale["saleId"].toString(),
                 "discrepancyId" to shop.discrepancies().single()["discrepancyId"].asString(),
             )
         }
@@ -82,10 +84,12 @@ class AccessRulesTest : ApiTest() {
     }
 
     private fun path(operation: Operation, ids: Map<String, String>): String {
-        return operation.path.replace(Regex("\\{(\\w+)}")) {
+        val path = operation.path.replace(Regex("\\{(\\w+)}")) {
             ids[it.groupValues[1]]
                 ?: error("No example of ${it.value}")
         }
+        val needsPeriod = operation.path == "/sales" || operation.path.startsWith("/reports/")
+        return if (needsPeriod) "$path?from=2026-12-01&to=2026-12-02" else path
     }
 
     @ParameterizedTest

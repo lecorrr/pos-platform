@@ -16,6 +16,7 @@ tags:
   - name: Users
   - name: Stores
   - name: Catalog
+  - name: Sales
   - name: Shifts
   - name: Discrepancies
   - name: Quarantine
@@ -331,6 +332,36 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /sales:
+    get:
+      tags: [Sales]
+      operationId: listSales
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/StoreId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Sales, the latest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalePage" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+  /sales/{saleId}:
+    get:
+      tags: [Sales]
+      operationId: getSale
+      parameters:
+        - { name: saleId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Everything about one sale
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaleDetails" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
   /shifts:
     get:
       tags: [Shifts]
@@ -416,6 +447,18 @@ components:
       name: limit
       in: query
       schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
+    From:
+      name: from
+      in: query
+      description: First business day, in the time zone of each store
+      required: true
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      description: Last business day, at most 366 days after the first
+      required: true
+      schema: { type: string, format: date }
     StoreId:
       name: storeId
       in: query
@@ -601,6 +644,69 @@ components:
       properties:
         jurisdiction: { type: string, minLength: 1, maxLength: 100, example: New York State }
         rateMillionths: { type: integer, format: int32, minimum: 1, maximum: 300000 }
+    SaleSummary:
+      type: object
+      required: [saleId, storeId, registerId, occurredAt, cashier, totalCents, refundedCents]
+      properties:
+        saleId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        registerId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        cashier: { type: string }
+        totalCents: { type: integer, format: int64 }
+        refundedCents: { type: integer, format: int64 }
+    SalePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SaleSummary" }
+        next: { type: string }
+    SaleDetails:
+      type: object
+      required: [summary, lines, taxes, tenders, cashRoundingCents, receiptAddress]
+      properties:
+        summary: { $ref: "#/components/schemas/SaleSummary" }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/SaleDetailLine" }
+        taxes:
+          type: array
+          items: { $ref: "#/components/schemas/SaleDetailTax" }
+        tenders:
+          type: array
+          items: { $ref: "#/components/schemas/SaleDetailTender" }
+        cashRoundingCents: { type: integer, format: int64 }
+        receiptAddress: { type: string, description: Where the customer finds the receipt }
+    SaleDetailLine:
+      type: object
+      required: [lineNo, productName, quantity, refundedQuantity, unitPriceCents, savedCents, netCents, taxCents]
+      properties:
+        lineNo: { type: integer, format: int32 }
+        productName: { type: string }
+        quantity: { type: integer, format: int32 }
+        refundedQuantity: { type: integer, format: int32 }
+        unitPriceCents: { type: integer, format: int64 }
+        savedCents: { type: integer, format: int64, description: By a promotion and a loyalty reward }
+        netCents: { type: integer, format: int64 }
+        taxCents: { type: integer, format: int64 }
+    SaleDetailTax:
+      type: object
+      required: [taxCategory, rateMillionths, taxableCents, taxCents]
+      properties:
+        taxCategory: { type: string }
+        rateMillionths: { type: integer, format: int32 }
+        taxableCents: { type: integer, format: int64 }
+        taxCents: { type: integer, format: int64 }
+    SaleDetailTender:
+      type: object
+      required: [kind, amountCents]
+      properties:
+        kind: { $ref: "common.yaml#/components/schemas/TenderKind" }
+        amountCents: { type: integer, format: int64 }
+        card: { type: string, example: visa 4242 }
+        settledOn: { type: string, format: date, description: When the processor paid it out }
     Shift:
       type: object
       required: [shiftId, storeId, registerId, openedAt, openedBy, floatCents]

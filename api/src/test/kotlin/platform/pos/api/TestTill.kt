@@ -13,6 +13,8 @@ import java.util.UUID
 class Entry(val seq: Long, val kind: String, val occurredAt: Instant, val content: Map<String, Any?>) {
     fun with(vararg changes: Pair<String, Any?>) = Entry(seq, kind, occurredAt, content + changes)
 
+    fun at(moment: String) = Entry(seq, kind, Instant.parse(moment), content)
+
     fun json() = mapOf("seq" to seq, "kind" to kind, "occurredAt" to occurredAt.toString(), "content" to content)
 
     operator fun get(name: String) = content[name]
