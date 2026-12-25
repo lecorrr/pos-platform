@@ -70,6 +70,15 @@ variable "nat_gateways" {
   description = "1, or 2 for one in each zone"
 }
 
+variable "requests_per_address" {
+  type        = number
+  default     = 3000
+  description = <<-TEXT
+    What the firewall lets through from one address in five minutes. A till sends about 15 requests in that time, so
+    this is enough for 200 tills behind one address.
+  TEXT
+}
+
 variable "is_protected" {
   type        = bool
   description = "True where the data matters. Terraform then refuses to delete the database"

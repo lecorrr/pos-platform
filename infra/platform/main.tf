@@ -9,7 +9,7 @@ locals {
   hosts = {
     office   = var.host
     receipts = "receipts.${var.host}"
-    # Only on the certificate of the load balancer, and in no DNS.
+    # Only on the certificate of the load balancer and in no DNS, see the module office.
     api = "api.${var.host}"
   }
 
@@ -162,6 +162,19 @@ module "api" {
   log_days         = var.log_days
   alarm_topic_arns = [aws_sns_topic.alarms.arn]
   is_protected     = var.is_protected
+}
+
+module "office" {
+  source = "../modules/office"
+
+  name                 = local.name
+  host                 = local.hosts.office
+  certificate_arn      = aws_acm_certificate_validation.this.certificate_arn
+  load_balancer        = module.api.load_balancer
+  api_certificate_name = local.hosts.api
+  upload_address       = local.https ? "https://${module.settlements.bucket.domain_name}" : var.emulator.address
+  requests_per_address = var.requests_per_address
+  https                = local.https
 }
 
 # Alarms go to people through this topic.

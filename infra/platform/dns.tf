@@ -42,6 +42,7 @@ resource "aws_acm_certificate_validation" "this" {
 resource "aws_route53_record" "hosts" {
   for_each = merge([
     for type in ["A", "AAAA"] : {
+      "office ${type}"   = { host = local.hosts.office, type = type, distribution = module.office.distribution }
       "receipts ${type}" = { host = local.hosts.receipts, type = type, distribution = module.receipts.distribution }
     }
   ]...)

@@ -10,6 +10,11 @@ output "receipts_address" {
   value = local.receipts_address
 }
 
+output "office_bucket" {
+  description = "For the page of the back office"
+  value       = module.office.bucket_name
+}
+
 output "autoscaling_group" {
   description = "For whoever has to wait until it runs the release"
   value       = module.api.autoscaling_group_name
