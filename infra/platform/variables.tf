@@ -67,7 +67,7 @@ variable "database" {
 
 variable "nat_gateways" {
   type        = number
-  description = "1, or 2 for one in each zone"
+  description = "1 or 2, see docs/costs.md"
 }
 
 variable "requests_per_address" {
