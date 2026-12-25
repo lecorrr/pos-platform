@@ -27,7 +27,10 @@ class Migrator(private val owner: DataSource) {
     }
 
     private fun Connection.createOrUpdateAppRole(password: String) {
+        autoCommit = false
         createStatement().use { statement ->
+            // Until the commit. PostgreSQL refuses to change a role that somebody else is just changing.
+            statement.execute("SELECT pg_advisory_xact_lock($ROLE_LOCK)")
             val exists = statement.executeQuery("SELECT 1 FROM pg_roles WHERE rolname = 'pos_app'").next()
             if (!exists) statement.execute("CREATE ROLE pos_app LOGIN")
         }
@@ -41,5 +44,11 @@ class Migrator(private val owner: DataSource) {
                 }
             }
         createStatement().use { it.execute(command) }
+        commit()
+    }
+
+    private companion object {
+        /** Any number, as long as nothing else locks it in this database. */
+        const val ROLE_LOCK = 180_801
     }
 }

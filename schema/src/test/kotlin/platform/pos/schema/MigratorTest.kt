@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.postgresql.util.PSQLException
+import java.util.concurrent.Executors
 
 class MigratorTest {
     @Test
@@ -16,6 +17,19 @@ class MigratorTest {
         val second = Migrator(owner).migrate(TestDatabase.APP_PASSWORD)
 
         assertThat(second).isEqualTo(first)
+    }
+
+    @Test
+    fun `several deployments at once wait for each other`() {
+        val owner = TestDatabase.createEmptyDatabase("migrated_by_several")
+
+        val versions = Executors.newFixedThreadPool(8).use { deployments ->
+            List(8) {
+                deployments.submit<String> { Migrator(owner).migrate(TestDatabase.APP_PASSWORD) }
+            }.map { it.get() }
+        }
+
+        assertThat(versions.distinct()).hasSize(1)
     }
 
     @Test
