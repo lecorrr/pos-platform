@@ -23,8 +23,12 @@ internal inline fun <reified T> JsonObject.read(): T = Json.decodeFromJsonElemen
 /** @property cashCents what should be in the drawer */
 data class OpenShift(val shiftId: String, val cashier: String, val cashCents: Long)
 
-/** Where the till stands. It is computed from the journal and stored nowhere else, so the two cannot disagree. */
-data class Ledger(val shift: OpenShift? = null) {
+/**
+ * Where the till stands. It is computed from the journal and stored nowhere else, so the two cannot disagree.
+ *
+ * @property settled the card payments that the last entry took care of
+ */
+data class Ledger(val shift: OpenShift? = null, val settled: Set<String> = emptySet()) {
     fun after(entry: JournalEntryDto): Ledger = when (entry.kind) {
         Kinds.SHIFT_OPENED -> entry.content.read<ShiftOpenedDto>().let {
             Ledger(OpenShift(it.shiftId, it.cashier, it.floatCents))
@@ -34,7 +38,9 @@ data class Ledger(val shift: OpenShift? = null) {
 
         Kinds.CASH_MOVED -> Ledger(shift?.plus(entry.content.read<CashMovedDto>().amountCents))
 
-        Kinds.SALE -> Ledger(shift?.plus(entry.content.read<SaleDto>().tenders.cash()))
+        Kinds.SALE -> entry.content.read<SaleDto>().let {
+            Ledger(shift?.plus(it.tenders.cash()), it.tenders.references())
+        }
 
         else -> Ledger(shift)
     }
@@ -42,4 +48,6 @@ data class Ledger(val shift: OpenShift? = null) {
     private fun OpenShift.plus(cents: Long) = copy(cashCents = cashCents + cents)
 
     private fun List<TenderDto>.cash() = filter { it.kind == TenderKindDto.CASH }.sumOf { it.amountCents }
+
+    private fun List<TenderDto>.references() = mapNotNull { it.card?.processorRef }.toSet()
 }

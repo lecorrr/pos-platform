@@ -19,6 +19,7 @@ internal class TillDirectory(path: Path) {
     val access: Path = path.resolve("access.json")
     val shop: Path = path.resolve("shop.json")
     val prices: Path = path.resolve("prices.json")
+    val unfinished: Path = path.resolve("unfinished.json")
     val journal: Path = path.resolve("journal")
 }
 

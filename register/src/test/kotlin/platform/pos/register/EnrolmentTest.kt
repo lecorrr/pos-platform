@@ -31,14 +31,14 @@ class EnrolmentTest {
     @Test
     fun `a till that was locked out keeps its journal and goes on`() = runBlocking<Unit> {
         enrol()
-        Till.open(directory, server).use { till ->
+        Till.open(directory, server, FakeTerminal()).use { till ->
             server.isDown = true
             till.openShift("Mia", 0)
         }
         server.isDown = false
         enrol()
 
-        Till.open(directory, server, disk = Dispatchers.Unconfined).use { till ->
+        Till.open(directory, server, FakeTerminal(), disk = Dispatchers.Unconfined).use { till ->
             assertThat(till.shift?.cashier).isEqualTo("Mia")
             assertThat(till.sync.round().waiting).isZero()
         }

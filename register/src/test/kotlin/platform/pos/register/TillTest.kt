@@ -18,6 +18,7 @@ class TillTest {
     private lateinit var directory: Path
     private val clock = MovableClock()
     private val server = FakeServer()
+    private val terminal = FakeTerminal()
     private lateinit var till: Till
 
     @BeforeEach
@@ -31,7 +32,7 @@ class TillTest {
     @AfterEach
     fun stop() = till.close()
 
-    private fun open() = Till.open(directory, server, clock, Dispatchers.Unconfined)
+    private suspend fun open() = Till.open(directory, server, terminal, clock, Dispatchers.Unconfined)
 
     /** As if somebody had pulled the plug and started the till again. */
     private suspend fun restart() {
@@ -74,13 +75,17 @@ class TillTest {
     }
 
     @Test
-    fun `cash is rounded to a nickel where the store wants it`() = runBlocking<Unit> {
+    fun `cash is rounded to a nickel where the store wants it, a card is not`() = runBlocking<Unit> {
         server.state = server.state.run { copy(store = store.copy(cashRounding = CashRoundingDto.NEAREST_NICKEL)) }
         till.sync.round()
 
         till.sell(cart("mug" to 1), PayWith.Cash())
         assertThat(lastSale().tenders.single().amountCents).isEqualTo(13_60)
         assertThat(lastSale().cashRoundingCents).isEqualTo(-1)
+
+        till.sell(cart("mug" to 1), PayWith.Card)
+        assertThat(lastSale().tenders.single().amountCents).isEqualTo(13_61)
+        assertThat(lastSale().cashRoundingCents).isEqualTo(0)
     }
 
     @Test
@@ -116,6 +121,7 @@ class TillTest {
     @Test
     fun `the drawer is counted against what should be in it, also after a restart`() = runBlocking<Unit> {
         till.sell(cart("mug" to 1), PayWith.Cash())
+        till.sell(cart("mug" to 1), PayWith.Card)
         till.moveCash(-50_00, "to the bank")
         restart()
 
@@ -133,7 +139,46 @@ class TillTest {
     }
 
     @Test
+    fun `a declined card or a pulled cable charges nobody, and cash still works`() = runBlocking<Unit> {
+        terminal.declines = true
+        assertThat(refusal { till.sell(cart("mug" to 1), PayWith.Card) }).contains("no money")
+        terminal.declines = false
+
+        terminal.answerGetsLost = true
+        assertThat(refusal { till.sell(cart("mug" to 1), PayWith.Card) }).contains("does not answer")
+        assertThat(terminal.payments).describedAs("undone at once").isEmpty()
+
+        // The terminal takes the money and is gone. It can only be undone when it is back.
+        terminal.payments["till-1"] = 13_61
+        terminal.isDown = true
+        directory.resolve("unfinished.json").replaceContent("""{"cards":["till-1"]}""")
+        restart()
+        till.sell(cart("mug" to 1), PayWith.Cash())
+        assertThat(terminal.payments).hasSize(1)
+        terminal.isDown = false
+        till.sell(cart("mug" to 1), PayWith.Cash())
+        assertThat(terminal.payments).isEmpty()
+    }
+
+    @Test
+    fun `after a crash, a payment without a sale is undone and one with a sale is not`() = runBlocking<Unit> {
+        till.sell(cart("mug" to 1), PayWith.Card)
+        val paid = terminal.payments.keys.single()
+        till.close()
+        // The sale was written, and the till died before it tidied up.
+        directory.resolve("unfinished.json").replaceContent("""{"cards":["$paid"]}""")
+        till = open()
+        assertThat(terminal.payments.keys).containsExactly(paid)
+
+        till.close()
+        terminal.payments["till-2"] = 5_00
+        directory.resolve("unfinished.json").replaceContent("""{"cards":["till-2"]}""")
+        till = open()
+        assertThat(terminal.payments.keys).containsExactly(paid)
+    }
+
+    @Test
     fun `a till that was never enrolled says so`(@TempDir other: Path) = runBlocking<Unit> {
-        assertThat(refusal { Till.open(other, server) }).contains("Enrol")
+        assertThat(refusal { Till.open(other, server, terminal) }).contains("Enrol")
     }
 }

@@ -1,5 +1,6 @@
 package platform.pos.register
 
+import platform.pos.register.contract.CardPaymentDto
 import platform.pos.register.contract.CashRoundingDto
 import platform.pos.register.contract.EnrolmentDto
 import platform.pos.register.contract.JournalEntryDto
@@ -11,6 +12,7 @@ import platform.pos.register.contract.PromotionKindDto
 import platform.pos.register.contract.RegisterStateDto
 import platform.pos.register.contract.RegisterStoreDto
 import platform.pos.register.contract.StoreTaxCategoryDto
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -108,4 +110,30 @@ class FakeServer : PosServer {
     }
 
     fun kinds() = journal.map { it.kind }
+}
+
+/** A terminal whose cable can be pulled. */
+class FakeTerminal : CardTerminal {
+    /** What the customer has paid, by reference. Below zero for money given back. */
+    val payments = mutableMapOf<String, Long>()
+    var isDown = false
+    var answerGetsLost = false
+    var declines = false
+
+    private fun answer(reference: String, cents: Long): CardTerminal.Answer {
+        if (isDown) throw IOException("cable")
+        if (declines) return CardTerminal.Answer.Declined("no money")
+        payments[reference] = cents
+        if (answerGetsLost) throw IOException("cable")
+        return CardTerminal.Answer.Approved(CardPaymentDto(reference, "visa", "4242"))
+    }
+
+    override suspend fun charge(reference: String, amountCents: Long) = answer(reference, amountCents)
+
+    override suspend fun payBack(reference: String, amountCents: Long) = answer(reference, -amountCents)
+
+    override suspend fun cancel(reference: String) {
+        if (isDown) throw IOException("cable")
+        payments -= reference
+    }
 }

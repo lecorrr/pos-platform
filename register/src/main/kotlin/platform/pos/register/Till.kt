@@ -2,9 +2,11 @@ package platform.pos.register
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -19,6 +21,7 @@ import platform.pos.register.contract.ShiftClosedDto
 import platform.pos.register.contract.ShiftOpenedDto
 import platform.pos.register.contract.TenderDto
 import platform.pos.register.contract.TenderKindDto
+import java.io.IOException
 import java.nio.file.Path
 import java.security.SecureRandom
 import java.time.Clock
@@ -33,6 +36,8 @@ class NotPossible(message: String) : RuntimeException(message)
 sealed interface PayWith {
     /** @property givenCents null for the exact amount */
     data class Cash(val givenCents: Long? = null) : PayWith
+
+    data object Card : PayWith
 }
 
 /**
@@ -43,12 +48,23 @@ sealed interface PayWith {
 class Till private constructor(
     directory: TillDirectory,
     server: PosServer,
+    private val terminal: CardTerminal,
     clock: Clock,
     private val disk: CoroutineDispatcher,
 ) : AutoCloseable {
+    /**
+     * What was started outside the till for a sale that is not in the journal yet. It is on the disk before it starts,
+     * so it can be undone after a crash.
+     *
+     * @property cards references of card payments
+     */
+    @Serializable
+    private data class Unfinished(val cards: Set<String> = emptySet())
+
     private val shop =
         Stored(directory.shop, RegisterStateDto.serializer()) { throw NotPossible("Enrol this till first") }
     private val pricesOnDisk = Stored(directory.prices, Prices.serializer()) { Prices() }
+    private val unfinished = Stored(directory.unfinished, Unfinished.serializer()) { Unfinished() }
 
     @Volatile
     private var ledger = Ledger()
@@ -66,9 +82,33 @@ class Till private constructor(
 
     override fun close() = journal.close()
 
-    /** Everything that changes something goes through here, one after the other. */
+    /**
+     * Everything that changes something goes through here. Card payments of a sale that did not work out are given
+     * back, now or, if the till dies, at the next start.
+     */
     private suspend fun <T> change(action: suspend () -> T): T = oneAtATime.withLock {
-        withContext(disk) { action() }
+        withContext(disk) {
+            undoUnfinished()
+            try {
+                action()
+            } finally {
+                withContext(NonCancellable) { undoUnfinished() }
+            }
+        }
+    }
+
+    private suspend fun undoUnfinished() {
+        val settled = ledger.settled
+        // A terminal that does not answer is asked again next time.
+        val cards = unfinished.value.cards.filterTo(mutableSetOf()) { it !in settled && !isCancelled(it) }
+        unfinished.replace(Unfinished(cards))
+    }
+
+    private suspend fun isCancelled(cardReference: String): Boolean = try {
+        terminal.cancel(cardReference)
+        true
+    } catch (_: IOException) {
+        false
     }
 
     suspend fun openShift(cashier: String, floatCents: Long): Unit = change {
@@ -98,7 +138,7 @@ class Till private constructor(
     suspend fun sell(cart: Cart, payWith: PayWith): Receipt = change {
         val shift = needShift()
         val priced = cart.price()
-        val payment = pay(priced.totalCents(), payWith)
+        val payment = pay(priced.totalCents(), payWith, terminal::charge)
         val sale = SaleDto(
             saleId = newId(),
             shiftId = shift.shiftId,
@@ -118,8 +158,14 @@ class Till private constructor(
 
     private class Payment(val tenders: List<TenderDto>, val roundingCents: Long = 0, val changeCents: Long = 0)
 
-    private fun pay(totalCents: Long, payWith: PayWith): Payment = when (payWith) {
-        is PayWith.Cash -> payCash(totalCents, payWith.givenCents)
+    private suspend fun pay(
+        totalCents: Long,
+        payWith: PayWith,
+        card: suspend (reference: String, amountCents: Long) -> CardTerminal.Answer,
+    ): Payment = when {
+        totalCents == 0L -> Payment(emptyList())
+        payWith is PayWith.Cash -> payCash(totalCents, payWith.givenCents)
+        else -> payByCard(totalCents, card)
     }
 
     private fun payCash(totalCents: Long, givenCents: Long?): Payment {
@@ -130,6 +176,22 @@ class Till private constructor(
         // One or two cents are rounded to nothing.
         val tenders = if (due == 0L) emptyList() else listOf(TenderDto(TenderKindDto.CASH, due))
         return Payment(tenders, rounding, given - due)
+    }
+
+    private suspend fun payByCard(totalCents: Long, card: suspend (String, Long) -> CardTerminal.Answer): Payment {
+        val reference = "till-${newId()}"
+        unfinished.replace(unfinished.value.let { it.copy(cards = it.cards + reference) })
+        val answer = try {
+            card(reference, totalCents)
+        } catch (failure: IOException) {
+            throw NotPossible("The card terminal does not answer. Whatever it did will be undone. ${failure.message}")
+        }
+        return when (answer) {
+            is CardTerminal.Answer.Approved ->
+                Payment(listOf(TenderDto(TenderKindDto.CARD, totalCents, answer.card)))
+
+            is CardTerminal.Answer.Declined -> throw NotPossible("The card was declined: ${answer.reason}")
+        }
     }
 
     private fun PricedCart.Line.toMessage() = SaleLineDto(
@@ -172,14 +234,18 @@ class Till private constructor(
         private const val MAX_REASON = 200
 
         /** @param disk where to run what blocks, such as writing to the disk */
-        fun open(
+        suspend fun open(
             directory: Path,
             server: PosServer,
+            terminal: CardTerminal,
             clock: Clock = Clock.systemUTC(),
             disk: CoroutineDispatcher = Dispatchers.IO,
         ): Till {
             if (accessOf(directory) == null) throw NotPossible("Enrol this till first")
-            return Till(TillDirectory(directory), server, clock, disk)
+            val till = Till(TillDirectory(directory), server, terminal, clock, disk)
+            // Whatever a crash has left half done.
+            till.change { }
+            return till
         }
     }
 }
