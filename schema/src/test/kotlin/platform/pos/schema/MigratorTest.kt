@@ -34,6 +34,11 @@ class MigratorTest {
     @ValueSource(
         strings = [
             "CREATE TABLE notes (note text)",
+            "ALTER TABLE sales DISABLE ROW LEVEL SECURITY",
+            "UPDATE journal_entries SET content = '{}'",
+            "DELETE FROM journal_entries",
+            "UPDATE sales SET net_cents = 0",
+            "DELETE FROM sales",
             "UPDATE audit_log SET action = 'nothing'",
             "DELETE FROM audit_log",
             "INSERT INTO merchants (name) VALUES ('Another')",

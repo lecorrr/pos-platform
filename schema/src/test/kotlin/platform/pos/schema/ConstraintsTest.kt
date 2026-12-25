@@ -56,6 +56,29 @@ class ConstraintsTest {
         arguments("promotions_have_the_fields_of_their_kind", promotion("'PERCENT_OFF', NULL, 3, 500")),
         arguments("promotions_have_the_fields_of_their_kind", promotion("'MULTI_BUY', NULL, 1, 500")),
         arguments("promotions_have_the_fields_of_their_kind", promotion("'FREE', NULL, NULL, NULL")),
+        arguments(
+            "journal_entries_pkey",
+            """INSERT INTO journal_entries (merchant_id, register_id, seq, kind, occurred_at, content, content_hash)
+                   VALUES (:merchant, :register, 1, 'SALE', now(), '{}', sha256('y'))""",
+        ),
+        arguments("sales_pkey", sale(":sale", "2", "100", "0", "'token-2'")),
+        arguments("sales_one_per_journal_entry", sale("gen_random_uuid()", "1", "100", "0", "'token-2'")),
+        arguments("sales_receipt_token_once", sale("gen_random_uuid()", "2", "100", "0", "'token-1'")),
+        arguments("sales_net_not_negative", sale("gen_random_uuid()", "2", "-1", "0", "'token-2'")),
+        arguments("sales_cash_rounding_is_small", sale("gen_random_uuid()", "2", "100", "3", "'token-2'")),
+        arguments("sale_lines_add_up", line("quantity", "1", "1199")),
+        arguments("sale_lines_quantity_is_positive", line("quantity", "0", "0")),
+        arguments("tenders_pay_for_a_sale_or_a_refund", tender("NULL, NULL", "'CASH', 100, NULL, NULL, NULL")),
+        arguments(
+            "tenders_pay_for_a_sale_or_a_refund",
+            tender(":sale, gen_random_uuid()", "'CASH', 100, NULL, NULL, NULL"),
+        ),
+        arguments("tenders_card_details_belong_to_cards", tender(":sale, NULL", "'CARD', 100, NULL, NULL, NULL")),
+        arguments(
+            "tenders_card_details_belong_to_cards",
+            tender(":sale, NULL", "'CASH', 100, 'ref-1234', 'visa', '4242'"),
+        ),
+        arguments("tenders_amount_is_not_zero", tender(":sale, NULL", "'CASH', 0, NULL, NULL, NULL")),
     )
 
     @Test
@@ -98,4 +121,19 @@ class ConstraintsTest {
     private fun promotion(rule: String) = """INSERT INTO promotions
                (merchant_id, promotion_id, versions, product_id, name, kind, rate_millionths, group_size, group_price_cents)
            VALUES (:merchant, gen_random_uuid(), '[2,)', :product, 'Deal', $rule)"""
+
+    private fun sale(id: String, seq: String, netCents: String, rounding: String, token: String) =
+        """INSERT INTO sales (merchant_id, sale_id, register_id, seq, store_id, shift_id, cashier, occurred_at, business_date,
+                              price_book_version, net_cents, tax_cents, cash_rounding_cents, receipt_token)
+           VALUES (:merchant, $id, :register, $seq, :store, :shift, 'Ann', now(), current_date, 1, $netCents, 0, $rounding, $token)"""
+
+    private fun line(field: String, quantity: String, netCents: String) =
+        """INSERT INTO sale_lines (merchant_id, sale_id, line_no, product_id, product_name, tax_category, $field,
+                                   unit_price_cents, promotion_cents, reward_cents, net_cents, tax_cents)
+           VALUES (:merchant, :sale, 1, :product, 'Mug', 'general', $quantity, 1200, 0, 0, $netCents, 0)"""
+
+    private fun tender(paysFor: String, details: String) =
+        """INSERT INTO tenders (merchant_id, register_id, seq, tender_no, store_id, shift_id, occurred_at, business_date,
+                                sale_id, refund_id, kind, amount_cents, processor_ref, card_brand, card_last4)
+           VALUES (:merchant, :register, 1, 1, :store, :shift, now(), current_date, $paysFor, $details)"""
 }
