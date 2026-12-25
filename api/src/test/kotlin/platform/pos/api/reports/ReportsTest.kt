@@ -128,17 +128,30 @@ class ReportsTest : ApiTest() {
     fun `only a few reports run at once, and tills do not wait for them`(@Autowired bulkhead: Bulkhead) {
         val shop = Shop(http).apply { taxes() }
         val till = shop.till()
+        val begun = CountDownLatch(3)
         val end = CountDownLatch(1)
-        val others = List(3) { Thread.startVirtualThread { bulkhead.execute { end.await() } } }
-        val report = CompletableFuture.supplyAsync { shop.owner.get("/reports/daily-sales?$december") }
+        repeat(3) {
+            Thread.startVirtualThread {
+                bulkhead.execute {
+                    begun.countDown()
+                    end.await()
+                }
+            }
+        }
 
-        await().until { bulkhead.waiting > 0 }
-        assertThat(till.api.get("/state").status).isEqualTo(200)
-        assertThat(report).isNotDone()
+        try {
+            assertThat(begun.await(10, TimeUnit.SECONDS)).isTrue()
+            val report = CompletableFuture.supplyAsync { shop.owner.get("/reports/daily-sales?$december") }
+            await().until { bulkhead.waiting > 0 }
+            assertThat(till.api.get("/state").status).isEqualTo(200)
+            assertThat(report).isNotDone()
 
-        end.countDown()
-        others.forEach { it.join() }
-        assertThat(report.get(10, TimeUnit.SECONDS).status).isEqualTo(200)
+            end.countDown()
+            assertThat(report.get(10, TimeUnit.SECONDS).status).isEqualTo(200)
+        } finally {
+            // Otherwise they would stay, and every test of a report behind this one would fail too.
+            end.countDown()
+        }
     }
 
     @Test
