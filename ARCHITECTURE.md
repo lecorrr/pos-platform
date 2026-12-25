@@ -71,8 +71,9 @@ tills wait for one entry and not for two hundred.
 
 Every change of products, promotions or taxes raises the merchant's version by one, and every row says
 for which versions it is valid (`int8range`, kept from overlapping by a temporal key of PostgreSQL 18). A
-till asks for what has changed since its version. The server can still price a sale from last month, because
-old versions stay.
+till asks for what has changed since its version. The answer takes six queries, and all of them see the
+same moment (`REPEATABLE READ`), so a till never gets a new price under an old number. The server can
+still price a sale from last month, because old versions stay.
 
 ## How a settlement is compared
 

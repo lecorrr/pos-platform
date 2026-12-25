@@ -56,6 +56,24 @@ class PriceBookChangesTest : ApiTest() {
     }
 
     @Test
+    fun `a till never gets the prices of one version under the number of another`() {
+        val shop = Shop(http).apply { taxes() }
+        shop.product("Mug", 1000)
+        val till = shop.till().api
+        val start = till.get("/price-book?since=0")["version"].asLong()
+
+        // Each change is a version, so the price says which one it belongs to.
+        val owner = Thread.ofVirtual().start { for (change in 1..150L) shop.product("Mug", 1000 + change) }
+        val seen = mutableListOf<Pair<Long, Long>>()
+        while (owner.isAlive) {
+            val book = till.get("/price-book?since=0")
+            seen += book["version"].asLong() - start to book["products"].single()["priceCents"].asLong() - 1000
+        }
+
+        assertThat(seen).hasSizeGreaterThan(50).allMatch { (version, price) -> version == price }
+    }
+
+    @Test
     fun `a till that knows more than the restored server starts over`() {
         val shop = Shop(http).apply { taxes() }
         shop.product("Mug", 1000)

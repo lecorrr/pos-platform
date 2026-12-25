@@ -27,7 +27,13 @@ class MerchantTransactions(manager: PlatformTransactionManager, private val db: 
         work()
     }
 
+    /**
+     * Everything in here comes from the same moment, however many queries it takes. Otherwise a till could get the
+     * prices of one version under the number of the one before.
+     */
     fun <T> read(merchantId: UUID, work: () -> T): T = reading.returning {
+        // The template could do this too, with three statements, because the driver only sets it for the session.
+        db.sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").update()
         showOnly(merchantId)
         work()
     }

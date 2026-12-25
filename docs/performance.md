@@ -95,3 +95,13 @@ into memory.
 | A refund takes the merchant's lock in a transaction of its own, and not for the 200 entries it came with. Tills that hand over three days at once, 99 %: | 2,550 ms | 1,000 to 2,010 ms |
 
 The first two are times inside PostgreSQL.
+
+### Two answers from two moments
+
+This one is not about speed, but the load test found it. The answer to a till that asks for prices takes six
+queries, and somebody changed a price between the first and the second. So the till got the new price under the old
+version number, sold with it, and the server reported a wrong price: twice in 1,300 sales, with an owner who changes a
+price every two seconds.
+
+Whatever is read for one request now comes from one moment (`REPEATABLE READ` in `MerchantTransactions`), and
+`PriceBookChangesTest` changes a price 150 times while a till keeps asking.
