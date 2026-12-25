@@ -15,6 +15,12 @@ playwright-report/
 *.iml
 .vscode/
 
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
 .jqwik-database
 
 # Gradle writes it together with the lock files of the modules, and there is nothing in it.

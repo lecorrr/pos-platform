@@ -132,6 +132,7 @@ settlement files, and managers upload them; customers open receipts; Jenkins dep
 | A product name with a script in it, on a receipt | Escaped, and the receipts have a host of their own with a policy that allows no scripts |
 | Guessing the address of a receipt | 130 random bits. They are in no log of ours: requests are logged by route, not by address |
 | Phone numbers in logs | They are only ever in the body of a request. The log has ids |
+| Somebody changes the pipeline | It can only make roles that stay within a limit it cannot touch, and it cannot change its own. Jenkins has no stored keys, and only its machine may take on the pipeline's role |
 
 Accepted: whoever has the link to a receipt can read it, as with paper. A till with a manipulated program
 can leave a cash sale out; only counting the goods finds that. Jenkins' machine is as powerful as the
