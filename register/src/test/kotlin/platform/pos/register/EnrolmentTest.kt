@@ -1,5 +1,6 @@
 package platform.pos.register
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -25,6 +26,23 @@ class EnrolmentTest {
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(directory))).isEqualTo("rwx------")
         assertThat(accessOf(directory)?.token).isEqualTo("secret")
         assertThat(accessOf(parent)).isNull()
+    }
+
+    @Test
+    fun `a till that was locked out keeps its journal and goes on`() = runBlocking<Unit> {
+        enrol()
+        Till.open(directory, server).use { till ->
+            server.isDown = true
+            till.openShift("Mia", 0)
+        }
+        server.isDown = false
+        enrol()
+
+        Till.open(directory, server, disk = Dispatchers.Unconfined).use { till ->
+            assertThat(till.shift?.cashier).isEqualTo("Mia")
+            assertThat(till.sync.round().waiting).isZero()
+        }
+        assertThat(server.kinds()).containsExactly(Kinds.SHIFT_OPENED)
     }
 
     @Test

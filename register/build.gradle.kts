@@ -4,6 +4,8 @@ plugins {
 }
 
 dependencies {
+    // Till and server compute with the same code, so they cannot disagree about a cent.
+    api(project(":pricing"))
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
 

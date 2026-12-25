@@ -106,4 +106,6 @@ class FakeServer : PosServer {
         }
         JournalReceiptDto(lastSeq(), emptyList())
     }
+
+    fun kinds() = journal.map { it.kind }
 }
