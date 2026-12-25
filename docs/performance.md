@@ -181,7 +181,7 @@ requests that wait at the same time. Here 15 connections to the database are the
 
 ### Receipts went out one at a time
 
-The first `make stress` found this one. 84 tills that sold as fast as they could brought 125 to 149 entries a
+The first `make stress` found the next five. 84 tills that sold as fast as they could brought 125 to 149 entries a
 second, and 4 to 12 receipts a second went out. The outbox sent one message, deleted it, and took the next. After a few
 minutes 3,624 were waiting, the oldest for 92 seconds, and it got older by a second every second.
 
@@ -229,6 +229,15 @@ request in a session, to go on with it after the sign-in, and sessions are in th
 left 22,864 of them. So the server needed a free connection only to say no, and without one it said 500.
 
 Now nobody has a session before the sign-in, and refusing somebody who shows none takes no database.
+
+### "Please try again", and it was done already
+
+This one is not about speed either. After each request the session noted when it was last used, in a transaction of its
+own. If that one got no connection, the answer was "please try again", although the work was done. Somebody who had
+just opened a store did that, and then had two.
+
+Now the session makes its note before the work (`flush-mode: immediate`), and `BusyDatabaseTest` holds on to a session
+to see that nothing is done then.
 
 ## What did not help
 

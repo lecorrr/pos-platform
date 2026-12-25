@@ -3,6 +3,7 @@ package platform.pos.api
 import com.zaxxer.hikari.HikariDataSource
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalStateException
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.parallel.Isolated
@@ -13,6 +14,8 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.transaction.CannotCreateTransactionException
 import platform.pos.api.platform.ProblemFilter
+import platform.pos.schema.TestDatabase
+import platform.pos.schema.update
 import java.sql.Connection
 import java.util.concurrent.CompletableFuture.supplyAsync
 
@@ -57,6 +60,37 @@ class BusyDatabaseTest : ApiTest() {
         }
         assertThat(strangers).allSatisfy { assertThat(it.status).isEqualTo(401) }
         assertThat(output.lines().filter { "\"level\":\"ERROR\"" in it }).describedAs("errors in the log").isEmpty()
+    }
+
+    @Test
+    fun `whoever is asked to try again can do that, because nothing was done`() {
+        val shop = Shop(http)
+        val store = mapOf(
+            "name" to "Hoboken",
+            "address" to "1 Main St, Hoboken, NJ 07030",
+            "timeZone" to "America/New_York",
+            "cashRounding" to "NONE",
+        )
+
+        val answer = TestDatabase.app.connection.use { other ->
+            other.autoCommit = false
+            // The session cannot note any more when it was last used.
+            other.update("SELECT FROM spring_session WHERE session_id = ? FOR UPDATE", shop.owner.sessionId)
+            val answer = supplyAsync { shop.owner.post("/stores", store) }
+            await().until {
+                other.update(
+                    """
+                    SELECT pg_cancel_backend(pid) FROM pg_locks
+                    WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+                    """.trimIndent(),
+                )
+                answer.isDone
+            }
+            answer.join()
+        }
+
+        assertThat(answer.status).isEqualTo(503)
+        assertThat(shop.owner.get("/stores").body.toList().map { it["name"].asString() }).containsExactly("Brooklyn")
     }
 
     @Test

@@ -26,6 +26,9 @@ spring:
     jdbc:
       # Flyway owns the tables, see schema/.
       initialize-schema: never
+      # A session notes when it was used before the work begins. If that failed afterwards, somebody would be asked to
+      # try again although everything was done.
+      flush-mode: immediate
       # See ExpiredSessionCleanup.
       cleanup-cron: "-"
   mvc:
