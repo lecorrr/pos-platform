@@ -7,6 +7,10 @@ locals {
   # The emulator has no instances that run anything. There, containers stand in for them.
   has_instances = length(var.stand_in_addresses) == 0
 
+  # A new instance is slow until Java has compiled what is used often, see "A new instance is slow at first" in
+  # docs/performance.md. So it gets its share of the requests little by little, and the old ones stay for as long.
+  seconds_to_warm_up = 90
+
   # What the application is told. The local stack gives the same to its containers.
   environment = merge(var.environment, {
     AWS_REGION           = data.aws_region.current.region
@@ -116,6 +120,7 @@ resource "aws_autoscaling_group" "this" {
   # An instance whose application does not answer is as useless as one that is off.
   health_check_type         = local.has_instances ? "ELB" : "EC2"
   health_check_grace_period = 180
+  default_instance_warmup   = local.seconds_to_warm_up
 
   launch_template {
     id = aws_launch_template.this.id

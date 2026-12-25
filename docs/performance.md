@@ -105,3 +105,21 @@ price every two seconds.
 
 Whatever is read for one request now comes from one moment (`REPEATABLE READ` in `MerchantTransactions`), and
 `PriceBookChangesTest` changes a price 150 times while a till keeps asking.
+
+### A new instance is slow at first
+
+The same release was three times slower in some runs, and the database had nothing to do with it. Java starts by
+interpreting its code, finds out what is used often, and compiles that while it runs. A fresh API that gets 90 sales a
+second from the start:
+
+| Seconds since then | A request takes, on average | Processors in use |
+|---:|---:|---:|
+| 25 | 126 ms | 1.5 |
+| 41 | 64 ms | 1.4 |
+| 65 | 39 ms | 1.2 |
+| 89 | 25 ms | 0.9 |
+| 122 | 26 ms | 0.8 |
+
+So a new instance now gets its share of the requests little by little (`slow_start` of the load balancer), and a
+rollout keeps the old ones for a minute and a half. `make load` warms up for as long before it measures. In production
+an instance has fewer requests, so it takes longer to get there, but it is not so busy either.

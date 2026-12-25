@@ -58,6 +58,7 @@ resource "aws_lb_target_group" "this" {
 
   # The API gets 20 seconds to finish its requests when it stops, so no new ones may come after that.
   deregistration_delay = 20
+  slow_start           = local.seconds_to_warm_up
 
   health_check {
     port                = local.ports["health and metrics"]

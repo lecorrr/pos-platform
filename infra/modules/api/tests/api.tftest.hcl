@@ -67,6 +67,11 @@ run "on_aws" {
   }
 
   assert {
+    condition     = aws_lb_target_group.this.slow_start > 0 && aws_autoscaling_group.this.default_instance_warmup >= aws_lb_target_group.this.slow_start
+    error_message = "The old instances stay until the new ones are at full speed."
+  }
+
+  assert {
     condition     = strcontains(base64decode(aws_launch_template.this.user_data), var.image)
     error_message = "The instances run this release."
   }
