@@ -1,6 +1,7 @@
 plugins {
     id("pos.contract-client")
     `java-library`
+    application
 }
 
 dependencies {
@@ -9,6 +10,7 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
     implementation(libs.ktor.client.java)
+    implementation(libs.clikt)
     runtimeOnly(libs.slf4j.simple)
 
     testImplementation(libs.kotlinx.coroutines.test)
@@ -18,6 +20,11 @@ dependencies {
 contract {
     name = "register"
     messagesPackage = "platform.pos.register.contract"
+}
+
+application {
+    applicationName = "pos-till"
+    mainClass = "platform.pos.register.cli.MainKt"
 }
 
 tasks.test {
