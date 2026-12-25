@@ -70,3 +70,17 @@ The same release, without the index and with it:
 | as fast as they can | 134 a second | 168 a second |
 
 `make load` now ends with a list of what the database was busy with.
+
+### One plan for a day and for a year
+
+On each connection a report was fast nine times and slow from the tenth time on. The driver prepares a
+statement that it sees again and again, and after five more times PostgreSQL stops looking at the values: one plan
+for any period. It expected 26 sales where there were 365,000, and looked up the lines of each one by itself.
+
+The reports now ask for a plan of their own each time (`plan_cache_mode`), which costs a millisecond. One after the
+other, the products of a year went from 2,186 to 1,457 ms, and the sales tax from 1,829 to 1,423. The sales per day of
+a year got slower, from 324 to 541 ms, because the general plan happened to be the better one there. The rule still
+holds for all of them: a plan that knows the numbers is a surprise less often, above all when the data no longer fits
+into memory.
+
+`ReportsTest` opens each report 20 times and asks PostgreSQL which kind of plan it used.

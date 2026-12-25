@@ -61,11 +61,18 @@ class ReportsController(
     ): T {
         requirePeriod(from, to)
         return transactions.read(principal.office().merchantId) {
+            db.sql(PLAN_EACH_PERIOD).update()
             query(arrayOf("from" to from, "to" to to, "store" to storeId))
         }
     }
 
     private companion object {
+        /**
+         * After a few requests PostgreSQL would keep one plan for a day as well as for a year, and expect a handful of
+         * rows from either. See docs/performance.md.
+         */
+        const val PLAN_EACH_PERIOD = "SET LOCAL plan_cache_mode = force_custom_plan"
+
         fun inPeriod(table: String) =
             "$table.business_date BETWEEN :from AND :to AND (:store::uuid IS NULL OR $table.store_id = :store)"
 

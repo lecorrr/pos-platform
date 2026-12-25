@@ -2,8 +2,19 @@ package platform.pos.api.reports
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
+import platform.pos.api.access.OfficePrincipal
+import platform.pos.api.contract.office.RoleDto
+import platform.pos.api.platform.MerchantTransactions
+import platform.pos.api.platform.all
+import platform.pos.api.platform.sql
+import java.time.LocalDate
+import java.util.UUID
 
 class ReportsTest : ApiTest() {
     private val noon = "T17:00:00Z"
@@ -106,4 +117,34 @@ class ReportsTest : ApiTest() {
             assertThat(shop.owner.get("/reports/sales-tax?$filter")["dueCents"].asLong()).isEqualTo(sales * 89L)
         }
     }
+
+    @Test
+    fun `PostgreSQL plans for the period that was asked for, however often a report is opened`(
+        @Autowired reports: ReportsController,
+        @Autowired transactions: MerchantTransactions,
+        @Autowired db: JdbcClient,
+    ) {
+        val owner = OfficePrincipal(Shop(http).merchantId, UUID.randomUUID(), RoleDto.OWNER)
+        val day = LocalDate.parse("2026-12-01")
+        SecurityContextHolder.getContext().authentication = TestingAuthenticationToken(owner, null)
+
+        // One transaction around all of it, because PostgreSQL only tells a session about its own plans.
+        val planned = transactions.read(owner.merchantId) {
+            repeat(20) {
+                reports.getDailySales(day, day, null)
+                reports.getTopProducts(day, day, null, 10)
+                reports.getSalesTax(day, day, null)
+            }
+            db.sql(
+                """
+                SELECT custom_plans > 0 AS each_time, generic_plans AS once_for_all
+                FROM pg_prepared_statements WHERE statement ~ 'refunds.business_date'
+                """,
+            ).all<Planned>()
+        }
+
+        assertThat(planned).hasSize(4).allMatch { it.eachTime && it.onceForAll == 0L }
+    }
+
+    private data class Planned(val eachTime: Boolean, val onceForAll: Long)
 }
