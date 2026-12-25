@@ -5,6 +5,7 @@ plugins {
 }
 
 dependencies {
+    implementation(platform(libs.spring.cloud.aws.bom))
     implementation(project(":pricing"))
     implementation(project(":shared"))
 
@@ -18,12 +19,15 @@ dependencies {
     implementation(libs.kotlin.reflect)
     // Argon2 for Spring Security
     implementation(libs.bouncycastle)
+    implementation(libs.spring.cloud.aws.sqs)
     runtimeOnly(libs.micrometer.prometheus)
     runtimeOnly(libs.postgresql)
 
     testImplementation(testFixtures(project(":schema")))
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.security.test)
+    testImplementation(libs.testcontainers.core)
+    testImplementation(libs.awaitility)
     testImplementation(libs.archunit)
 }
 

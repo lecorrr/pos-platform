@@ -30,6 +30,11 @@ spring:
   jackson:
     # A field that the contract calls optional is missing, not null.
     default-property-inclusion: non_null
+  cloud:
+    aws:
+      sqs:
+        # Terraform makes the queues. A missing one is a mistake, not something to create on the side.
+        queue-not-found-strategy: fail
 
 server:
   port: 8080
@@ -84,5 +89,8 @@ pos:
   # CloudFront and the load balancer.
   client-network:
     proxies: ${POS_PROXIES:2}
+  outbox:
+    queues:
+      receipt: ${POS_RECEIPTS_QUEUE}
   receipts:
     address: ${POS_RECEIPTS_ADDRESS}

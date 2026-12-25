@@ -14,11 +14,12 @@ class OperationsTest : ApiTest() {
     fun `health and metrics have a port of their own`() {
         assertThat(management.send("GET", "/actuator/health/readiness")["status"].asString()).isEqualTo("UP")
         assertThat(management.send("GET", "/actuator/health/liveness")["status"].asString()).isEqualTo("UP")
-        http.send("GET", "/api/health")
+        http.send("GET", "/api/office/v1/session")
         assertThat(management.text("/actuator/prometheus"))
             .contains(
                 "http_server_requests_seconds_bucket",
                 "hikaricp_connections_pending",
+                "pos_outbox_oldest_seconds",
                 "pos_journal_quarantined_total",
             )
         for (closed in listOf("env", "heapdump", "loggers", "beans", "shutdown")) {

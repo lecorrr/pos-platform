@@ -21,8 +21,9 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * The whole application on a real port, with a real PostgreSQL. All tests share one application, and each uses its own
- * merchants, so the classes run side by side. What they do share is the clock: a class that moves it runs alone.
+ * The whole application on a real port, with a real PostgreSQL and the AWS emulator. All tests share one application,
+ * and each uses its own merchants, so the classes run side by side. What they do share is the clock: a class that moves
+ * it runs alone.
  */
 @ResourceLock("clock", mode = ResourceAccessMode.READ)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -65,8 +66,13 @@ abstract class ApiTest {
                 "POS_DB_PASSWORD" to TestDatabase.APP_PASSWORD,
                 "POS_SECURE_COOKIES" to "false",
                 "POS_PROXIES" to "1",
+                "POS_RECEIPTS_QUEUE" to TestAws.RECEIPTS_QUEUE,
                 "POS_RECEIPTS_ADDRESS" to RECEIPTS_ADDRESS,
                 "management.server.port" to "0",
+                "spring.cloud.aws.endpoint" to TestAws.endpoint,
+                "spring.cloud.aws.region.static" to "us-east-1",
+                "spring.cloud.aws.credentials.access-key" to "test",
+                "spring.cloud.aws.credentials.secret-key" to "test",
             ).forEach { (name, value) -> registry.add(name) { value } }
         }
     }

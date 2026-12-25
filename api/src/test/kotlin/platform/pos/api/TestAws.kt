@@ -1,0 +1,57 @@
+package platform.pos.api
+
+import org.awaitility.Awaitility.await
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder
+import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.services.sqs.SqsClient
+import java.net.URI
+import java.time.Duration
+
+/** One AWS emulator for all tests of this module. */
+object TestAws {
+    const val RECEIPTS_QUEUE = "receipts"
+
+    private val container =
+        GenericContainer("ministackorg/ministack:1.6.4")
+            .withEnv("SERVICES", "sqs,s3,sts,iam")
+            .withExposedPorts(4566)
+            .waitingFor(Wait.forHttp("/_ministack/health"))
+            .apply { start() }
+
+    val endpoint: String = "http://${container.host}:${container.getMappedPort(4566)}"
+
+    val sqs: SqsClient = SqsClient.builder().forTests().build()
+
+    init {
+        sqs.createQueue { it.queueName(RECEIPTS_QUEUE) }
+    }
+
+    fun queueUrl(name: String): String = sqs.getQueueUrl { it.queueName(name) }.queueUrl()
+
+    /** Takes what is in a queue right now. */
+    fun receive(queue: String): List<String> {
+        val messages = sqs.receiveMessage { it.queueUrl(queueUrl(queue)).maxNumberOfMessages(10) }.messages()
+        messages.forEach { taken ->
+            sqs.deleteMessage { it.queueUrl(queueUrl(queue)).receiptHandle(taken.receiptHandle()) }
+        }
+        return messages.map { it.body() }
+    }
+
+    /** Waits until there is something, for work that happens in the background. */
+    fun <T : Any> eventually(look: () -> T?): T {
+        var found: T? = null
+        await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(50)).until {
+            found = look()
+            found != null
+        }
+        return found!!
+    }
+
+    private fun <B : AwsClientBuilder<B, *>> B.forTests(): B = endpointOverride(URI.create(endpoint))
+        .region(Region.US_EAST_1)
+        .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+}
