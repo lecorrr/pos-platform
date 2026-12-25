@@ -1,0 +1,36 @@
+package platform.pos.api.platform
+
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.util.UUID
+
+/**
+ * The one way to the data of a merchant. PostgreSQL shows a transaction only the rows of the merchant named here, and
+ * a query outside of it fails.
+ */
+@Component
+class MerchantTransactions(manager: PlatformTransactionManager, private val db: JdbcClient) {
+    private val writing = TransactionTemplate(manager)
+    private val reading = TransactionTemplate(manager).apply { isReadOnly = true }
+
+    fun <T> write(merchantId: UUID, work: () -> T): T = writing.returning {
+        showOnly(merchantId)
+        work()
+    }
+
+    fun <T> read(merchantId: UUID, work: () -> T): T = reading.returning {
+        showOnly(merchantId)
+        work()
+    }
+
+    private fun showOnly(merchantId: UUID) {
+        db.sql(
+            "SELECT set_config('app.merchant_id', :merchant, true)",
+            "merchant" to merchantId.toString(),
+        ).one<String>()
+    }
+
+    private fun <T> TransactionTemplate.returning(work: () -> T): T = execute { work() }
+}
