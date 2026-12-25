@@ -15,6 +15,7 @@ security:
 tags:
   - name: Enrolment
   - name: PriceBook
+  - name: Journal
 paths:
   /enrolment:
     post:
@@ -68,6 +69,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PriceBookChanges" }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+  /journal:
+    post:
+      tags: [Journal]
+      operationId: appendJournal
+      summary: Hand over journal entries, in order
+      description: |
+        Entries are numbered from 1 without gaps. Sending an entry again is safe: it is recognised by its number and
+        its content. An entry the server cannot use is kept in quarantine and does not hold up the ones behind it.
+
+        409 has two codes. `journal-gap`: entries are missing in between, send again from `expectedSeq`.
+        `journal-fork`: this number was used for something else, which means two tills share one identity, and only a
+        person can sort that out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JournalBatch" }
+      responses:
+        "200":
+          description: Everything in the batch is stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JournalReceipt" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     registerToken:
@@ -167,3 +194,66 @@ components:
           type: integer
           format: int32
           description: The rates of all jurisdictions added up; 0 is exempt
+    JournalBatch:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/JournalEntry" }
+    JournalEntry:
+      type: object
+      required: [seq, kind, occurredAt, content]
+      properties:
+        seq: { type: integer, format: int64, minimum: 1 }
+        kind:
+          type: string
+          pattern: "^[A-Z_]{1,40}$"
+          description: |
+            SALE, REFUND, SHIFT_OPENED, CASH_MOVED, SHIFT_CLOSED or REDEMPTION_CANCELLED, with the schema of that name
+            as content. It is no enum on purpose: a till that is newer than the server may send a kind the server does
+            not know yet, and that entry has to be kept, not refused.
+        occurredAt: { type: string, format: date-time }
+        content: { $ref: "#/components/schemas/JournalContent" }
+    JournalContent:
+      type: object
+      additionalProperties: true
+    JournalReceipt:
+      type: object
+      required: [lastSeq, quarantined]
+      properties:
+        lastSeq: { type: integer, format: int64 }
+        quarantined:
+          type: array
+          items: { $ref: "#/components/schemas/QuarantinedEntry" }
+    QuarantinedEntry:
+      type: object
+      required: [seq, reason]
+      properties:
+        seq: { type: integer, format: int64 }
+        reason: { type: string }
+    ShiftOpened:
+      type: object
+      description: Content of a SHIFT_OPENED entry
+      required: [shiftId, cashier, floatCents]
+      properties:
+        shiftId: { type: string, format: uuid }
+        cashier: { $ref: "#/components/schemas/Cashier" }
+        floatCents: { $ref: "common.yaml#/components/schemas/Cents" }
+    CashMoved:
+      type: object
+      description: Content of a CASH_MOVED entry, for example a trip to the bank
+      required: [shiftId, cashier, amountCents, reason]
+      properties:
+        shiftId: { type: string, format: uuid }
+        cashier: { $ref: "#/components/schemas/Cashier" }
+        amountCents:
+          type: integer
+          format: int64
+          minimum: -100000000
+          maximum: 100000000
+          description: Negative when money leaves the drawer
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    Cashier: { type: string, minLength: 1, maxLength: 60 }

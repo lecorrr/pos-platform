@@ -42,6 +42,20 @@ class StoresTest : ApiTest() {
     }
 
     @Test
+    fun `a replaced till locks out the old one and goes on with its journal`() {
+        val shop = Shop(http)
+        val old = shop.till()
+        old.hand(old.openShift(), old.moveCash(100))
+
+        val code = shop.owner.post("/registers/${old.registerId}/enrolment-code")["code"].asString()
+        val enrolment = http.Till(null).post("/enrolment", mapOf("code" to code))
+
+        assertThat(enrolment["state"]["registerId"].asString()).isEqualTo(old.registerId)
+        assertThat(enrolment["state"]["lastSeq"].asLong()).isEqualTo(2)
+        assertThat(old.api.get("/state").status).isEqualTo(401)
+    }
+
+    @Test
     fun `a stolen till is locked out at once, and so is its open code`() {
         val shop = Shop(http)
         val till = shop.till()

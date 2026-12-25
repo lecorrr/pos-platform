@@ -1,0 +1,101 @@
+package platform.pos.api.journal
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import platform.pos.api.ApiTest
+import platform.pos.api.Entry
+import platform.pos.api.Shop
+import platform.pos.schema.TestDatabase
+import platform.pos.schema.column
+import java.util.concurrent.Executors
+
+class JournalTest : ApiTest() {
+    @Test
+    fun `sending again changes nothing`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val open = till.openShift()
+        val move = till.moveCash(500)
+        val close = till.closeShift(10_500)
+        till.hand(open, move)
+
+        // The answer got lost, and meanwhile there is one more.
+        assertThat(till.send(open, move).status).isEqualTo(200)
+        assertThat(till.send(open, move, close)["lastSeq"].asLong()).isEqualTo(3)
+
+        assertThat(count(shop, "journal_entries")).isEqualTo(3)
+        assertThat(count(shop, "cash_movements")).isEqualTo(1)
+    }
+
+    @Test
+    fun `a gap is refused with the number that is missing`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val open = till.openShift()
+        till.moveCash(500)
+        val close = till.closeShift(10_500)
+        till.hand(open)
+
+        val answer = till.send(close)
+
+        assertThat(answer.status).isEqualTo(409)
+        assertThat(answer.code).isEqualTo("journal-gap")
+        assertThat(answer["expectedSeq"].asLong()).isEqualTo(2)
+        assertThat(count(shop, "journal_entries")).isEqualTo(1)
+    }
+
+    @Test
+    fun `another entry with a used number means two tills share one identity`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val open = till.openShift()
+        till.hand(open)
+
+        val answer = till.send(open.with("floatCents" to 20_000))
+
+        assertThat(answer.status).isEqualTo(409)
+        assertThat(answer.code).isEqualTo("journal-fork")
+    }
+
+    @Test
+    fun `the order of the fields makes no other entry of it`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val open = till.openShift()
+        till.hand(open)
+
+        val turned = Entry(open.seq, open.kind, open.occurredAt, open.content.toSortedMap(reverseOrder()))
+
+        assertThat(till.send(turned).status).isEqualTo(200)
+    }
+
+    @Test
+    fun `numbers inside a batch have no holes`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val open = till.openShift()
+        till.moveCash(1)
+
+        assertThat(till.send(open, till.moveCash(2)).status).isEqualTo(400)
+        assertThat(count(shop, "journal_entries")).isZero()
+    }
+
+    @Test
+    fun `the same batch at the same moment is stored once`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val entries = listOf(till.openShift()) + List(20) { till.moveCash(100) }
+
+        val answers = Executors.newCachedThreadPool().use { threads ->
+            List(10) { threads.submit<Int> { till.send(entries).status } }.map { it.get() }
+        }
+
+        assertThat(answers).containsOnly(200)
+        assertThat(count(shop, "journal_entries")).isEqualTo(21)
+        assertThat(count(shop, "cash_movements")).isEqualTo(20)
+    }
+
+    private fun count(shop: Shop, table: String): Int = TestDatabase.asMerchant(shop.merchantId) {
+        it.column("SELECT count(*) FROM $table")
+    }.single().toInt()
+}

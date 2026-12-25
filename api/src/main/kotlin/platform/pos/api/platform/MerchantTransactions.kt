@@ -3,6 +3,7 @@ package platform.pos.api.platform
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 
@@ -14,6 +15,8 @@ import java.util.UUID
 class MerchantTransactions(manager: PlatformTransactionManager, private val db: JdbcClient) {
     private val writing = TransactionTemplate(manager)
     private val reading = TransactionTemplate(manager).apply { isReadOnly = true }
+    private val savepoint =
+        TransactionTemplate(manager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_NESTED }
 
     fun <T> write(merchantId: UUID, work: () -> T): T = writing.returning {
         showOnly(merchantId)
@@ -24,6 +27,9 @@ class MerchantTransactions(manager: PlatformTransactionManager, private val db: 
         showOnly(merchantId)
         work()
     }
+
+    /** A part of a running transaction that can fail alone: what it did is undone, and the transaction goes on. */
+    fun <T> withSavepoint(work: () -> T): T = savepoint.returning(work)
 
     private fun showOnly(merchantId: UUID) {
         db.sql(

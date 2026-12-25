@@ -1,0 +1,187 @@
+package platform.pos.api.journal
+
+import io.micrometer.core.instrument.MeterRegistry
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Service
+import platform.pos.api.access.RegisterPrincipal
+import platform.pos.api.contract.register.JournalEntryDto
+import platform.pos.api.contract.register.JournalReceiptDto
+import platform.pos.api.contract.register.QuarantinedEntryDto
+import platform.pos.api.platform.ApiProblem
+import platform.pos.api.platform.MerchantTransactions
+import platform.pos.api.platform.all
+import platform.pos.api.platform.isTransientDatabaseFailure
+import platform.pos.api.platform.one
+import platform.pos.api.platform.sql
+import platform.pos.api.platform.sqlForAll
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.security.MessageDigest
+import java.time.OffsetDateTime
+
+/**
+ * Takes over the journals of the tills, in order and each entry once.
+ *
+ * Whatever goes wrong with one entry stays with that entry: it is kept, put in quarantine and shown to a person, and
+ * the ones behind it go on. Only when the database itself has a problem does the whole batch fail, and the till sends
+ * it again.
+ */
+@Service
+class Journal(
+    private val db: JdbcClient,
+    private val batches: NamedParameterJdbcOperations,
+    private val transactions: MerchantTransactions,
+    private val json: JsonMapper,
+    private val meters: MeterRegistry,
+    handlers: List<JournalHandler>,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val handlers = handlers.associateBy { it.kind }
+
+    fun append(caller: RegisterPrincipal, entries: List<JournalEntryDto>): JournalReceiptDto {
+        requireConsecutive(entries)
+        val first = entries.first().seq
+        val last = entries.last().seq
+        return transactions.write(caller.merchantId) {
+            val till = lockTill(caller)
+            val expected = till.lastSeq + 1
+            if (first > expected) {
+                val detail = "Entry $expected is next, not $first"
+                throw ApiProblem.conflict("journal-gap", detail, mapOf("expectedSeq" to expected))
+            }
+            val (repeated, new) = entries.partition { it.seq < expected }
+            requireSameAsStored(till, repeated)
+            store(till, new.map { JournalEntry(till, it.seq, it.kind, it.occurredAt, it.content) })
+            JournalReceiptDto(maxOf(till.lastSeq, last), inQuarantine(till, first, last))
+        }
+    }
+
+    private fun requireConsecutive(entries: List<JournalEntryDto>) {
+        val hole = entries.zipWithNext().firstOrNull { (one, next) -> next.seq != one.seq + 1 } ?: return
+        throw ApiProblem.badRequest("entries: ${hole.second.seq} comes right after ${hole.first.seq}")
+    }
+
+    /** Locks the row of the till until the end, so its entries are stored one batch after the other. */
+    private fun lockTill(caller: RegisterPrincipal): Till = db.sql(
+        """
+        SELECT merchant_id, register_id, store_id, time_zone, last_seq
+        FROM registers JOIN stores USING (merchant_id, store_id)
+        WHERE register_id = :register FOR NO KEY UPDATE OF registers
+        """,
+        "register" to caller.registerId,
+    ).one()
+
+    private class StoredEntry(val seq: Long, val contentHash: ByteArray)
+
+    /** An entry we have already is fine if it is the same one. If not, two tills write under one name. */
+    private fun requireSameAsStored(till: Till, repeated: List<JournalEntryDto>) {
+        if (repeated.isEmpty()) return
+        val stored = db.sql(
+            """
+            SELECT seq, content_hash FROM journal_entries
+            WHERE register_id = :register AND seq BETWEEN :first AND :last
+            """,
+            "register" to till.registerId,
+            "first" to repeated.first().seq,
+            "last" to repeated.last().seq,
+        ).all<StoredEntry>().associateBy { it.seq }
+
+        val other = repeated.firstOrNull {
+            !hash(it.kind, it.occurredAt, it.content).contentEquals(stored[it.seq]?.contentHash)
+        } ?: return
+        log.error("Till {} sent another entry {} than before", till.registerId, other.seq)
+        val detail = "Entry ${other.seq} was something else before. Does another till use this token?"
+        throw ApiProblem.conflict("journal-fork", detail)
+    }
+
+    /** The same whatever the order of the fields, since JSON promises none. */
+    private fun hash(kind: String, occurredAt: OffsetDateTime, content: JsonNode): ByteArray =
+        MessageDigest.getInstance("SHA-256")
+            .digest("$kind\n${occurredAt.toInstant()}\n${canonical(content)}".toByteArray())
+
+    private fun canonical(node: JsonNode): String = when {
+        node.isObject -> node.propertyNames().sorted().joinToString(",", "{", "}") {
+            "${json.writeValueAsString(it)}:${canonical(node[it])}"
+        }
+
+        node.isArray -> node.joinToString(",", "[", "]", transform = ::canonical)
+
+        else -> node.toString()
+    }
+
+    private fun store(till: Till, entries: List<JournalEntry>) {
+        if (entries.isEmpty()) return
+        insert(entries)
+        entries.forEach { entry -> apply(entry)?.let { problem -> setQuarantineReason(entry, problem) } }
+        db.sql(
+            "UPDATE registers SET last_seq = :seq, last_seen_at = now() WHERE register_id = :register",
+            "seq" to entries.last().seq,
+            "register" to till.registerId,
+        ).update()
+        // Any text can be a kind, and each value of a tag is a time series that costs money.
+        entries.groupingBy { if (it.kind in handlers) it.kind else "unknown" }.eachCount().forEach { (kind, count) ->
+            meters.counter("pos.journal.entries", "kind", kind).increment(count.toDouble())
+        }
+    }
+
+    private fun insert(entries: List<JournalEntry>) {
+        batches.sqlForAll(
+            """
+            INSERT INTO journal_entries (merchant_id, register_id, seq, kind, occurred_at, content, content_hash)
+            VALUES (:merchant, :register, :seq, :kind, :occurredAt, :content::jsonb, :hash)
+            """,
+            entries.map {
+                mapOf(
+                    "merchant" to it.till.merchantId,
+                    "register" to it.till.registerId,
+                    "seq" to it.seq,
+                    "kind" to it.kind,
+                    "occurredAt" to it.occurredAt,
+                    "content" to it.content.toString(),
+                    "hash" to hash(it.kind, it.occurredAt, it.content),
+                )
+            },
+        )
+    }
+
+    /** What is wrong with the entry, or null if it was applied. A failed entry leaves nothing behind. */
+    private fun apply(entry: JournalEntry): String? {
+        val handler = handlers[entry.kind] ?: return "This version of the server does not know this kind"
+        return try {
+            transactions.withSavepoint { handler.apply(entry) }
+            null
+        } catch (unusable: UnusableEntry) {
+            unusable.message
+        } catch (contradiction: DataIntegrityViolationException) {
+            log.warn("Entry {} contradicts what is stored", entry.subject, contradiction)
+            "It contradicts what is stored: ${contradiction.mostSpecificCause.message?.lines()?.first()}"
+        } catch (failure: RuntimeException) {
+            if (isTransientDatabaseFailure(failure)) throw failure
+            // A mistake of ours. The till must not hang on it for ever, so the entry waits for a corrected version.
+            log.error("Entry {} failed", entry.subject, failure)
+            "The server failed on it: ${failure.javaClass.simpleName}"
+        }
+    }
+
+    private fun setQuarantineReason(entry: JournalEntry, reason: String?) {
+        db.sql(
+            "UPDATE journal_entries SET quarantine_reason = :reason WHERE register_id = :register AND seq = :seq",
+            "reason" to reason,
+            "register" to entry.till.registerId,
+            "seq" to entry.seq,
+        ).update()
+    }
+
+    private fun inQuarantine(till: Till, first: Long, last: Long): List<QuarantinedEntryDto> = db.sql(
+        """
+        SELECT seq, quarantine_reason AS reason FROM journal_entries
+        WHERE register_id = :register AND seq BETWEEN :first AND :last AND quarantine_reason IS NOT NULL ORDER BY seq
+        """,
+        "register" to till.registerId,
+        "first" to first,
+        "last" to last,
+    ).all()
+}
