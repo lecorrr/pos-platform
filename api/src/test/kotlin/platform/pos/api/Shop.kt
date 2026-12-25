@@ -42,6 +42,17 @@ class Shop(private val http: TestHttp, zone: String = "America/New_York", cashRo
         check(owner.put("/stores/$storeId/taxes", mapOf("categories" to categories)).status == 200)
     }
 
+    fun product(
+        name: String,
+        priceCents: Long,
+        taxCategory: String = "general",
+        sku: String = name.replace(' ', '-'),
+    ): String {
+        val product = mapOf("sku" to sku, "name" to name, "taxCategory" to taxCategory, "priceCents" to priceCents)
+        check(owner.put("/products", mapOf("products" to listOf(product))).status == 200)
+        return owner.get("/products?search=$sku")["items"].single()["productId"].asString()
+    }
+
     fun till(storeId: String = this.storeId): TestTill {
         val name = "Till ${UUID.randomUUID()}"
         val code = owner.post("/registers", mapOf("storeId" to storeId, "name" to name))["code"].asString()

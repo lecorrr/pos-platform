@@ -4,8 +4,97 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import platform.pos.api.ApiTest
 import platform.pos.api.Shop
+import platform.pos.api.TestHttp
+import java.util.concurrent.Executors
 
 class CatalogTest : ApiTest() {
+    private fun product(sku: String, price: Int = 1000, name: String = "Mug $sku", barcode: String? = null) =
+        mapOf("sku" to sku, "name" to name, "taxCategory" to "general", "priceCents" to price, "barcode" to barcode)
+            .filterValues { it != null }
+
+    private fun Shop.save(vararg products: Map<String, Any?>): TestHttp.Answer =
+        owner.put("/products", mapOf("products" to products.toList()))
+
+    @Test
+    fun `saving is one version for all of it, and saving the same again is none`() {
+        val shop = Shop(http)
+
+        val first = shop.save(product("A"), product("B"))
+        val again = shop.save(product("A"), product("B"))
+        val changed = shop.save(product("A", price = 900), product("B"))
+
+        assertThat(first["changed"].asInt()).isEqualTo(2)
+        assertThat(again["changed"].asInt()).isZero()
+        assertThat(again["version"].asLong()).isEqualTo(first["version"].asLong())
+        assertThat(changed["changed"].asInt()).isEqualTo(1)
+        assertThat(changed["version"].asLong()).isEqualTo(first["version"].asLong() + 1)
+    }
+
+    @Test
+    fun `a product keeps its id when its price or its name changes`() {
+        val shop = Shop(http)
+        shop.save(product("A"))
+        val before = shop.owner.get("/products")["items"].single()
+
+        shop.save(product("A", price = 900, name = "Cup"))
+
+        val after = shop.owner.get("/products")["items"].single()
+        assertThat(after["productId"]).isEqualTo(before["productId"])
+        assertThat(after["priceCents"].asInt()).isEqualTo(900)
+        assertThat(after["name"].asString()).isEqualTo("Cup")
+    }
+
+    @Test
+    fun `a barcode belongs to one product, and can move to another in one step`() {
+        val shop = Shop(http)
+        shop.save(product("A", barcode = "4006381333931"))
+
+        assertThat(shop.save(product("B", barcode = "4006381333931")).code).isEqualTo("barcode-in-use")
+        assertThat(shop.save(product("A"), product("B", barcode = "4006381333931")).status).isEqualTo(200)
+    }
+
+    @Test
+    fun `a list that contradicts itself is refused`() {
+        val shop = Shop(http)
+
+        assertThat(shop.save(product("A"), product("A", price = 5)).status).isEqualTo(400)
+        assertThat(shop.save(product("A", price = -1)).status).isEqualTo(400)
+        assertThat(shop.save(product("no spaces please")).status).isEqualTo(400)
+        assertThat(shop.owner.get("/products")["items"]).isEmpty()
+    }
+
+    @Test
+    fun `whoever breaks the contract hears what is wrong`() {
+        val shop = Shop(http)
+
+        val parameter = shop.owner.get("/products?limit=100000")
+        val field = shop.save(product("A", price = -1))
+
+        assertThat(listOf(parameter, field)).allMatch { it.status == 400 && it.code == "bad-request" }
+        assertThat(parameter["detail"].asString()).contains("limit")
+        assertThat(field["detail"].asString()).contains("priceCents")
+    }
+
+    @Test
+    fun `the list is searched and paged without losing or repeating anything`() {
+        val shop = Shop(http)
+        // Several share a name, so the name alone does not say where a page ends.
+        shop.save(*Array(23) { product("SKU-$it", name = "Mug ${it / 5}") }, product("CUP", name = "100% cotton cup"))
+
+        val seen = mutableListOf<String>()
+        var next: String? = null
+        do {
+            val page = shop.owner.get("/products?search=mug&limit=7" + (next?.let { "&after=$it" } ?: ""))
+            seen += page["items"].values().map { it["sku"].asString() }
+            next = page["next"].asString(null)
+        } while (next != null)
+
+        assertThat(seen).hasSize(23).doesNotHaveDuplicates()
+        assertThat(shop.owner.get("/products?search=100%25")["items"].single()["sku"].asString()).isEqualTo("CUP")
+        assertThat(shop.owner.get("/products?search=%25%25")["items"]).describedAs("no wildcards").isEmpty()
+        assertThat(shop.owner.get("/products?after=nonsense").status).isEqualTo(400)
+    }
+
     @Test
     fun `taxes are set for a store as a whole`() {
         val shop = Shop(http).apply { taxes() }
@@ -20,5 +109,19 @@ class CatalogTest : ApiTest() {
         val rates = shop.owner.get(path)["categories"][0]["rates"].values()
         assertThat(rates.associate { it["jurisdiction"].asString() to it["rateMillionths"].asInt() })
             .isEqualTo(mapOf("New York State" to 40_000, "New York City" to 45_000, "Transit district" to 3_750))
+    }
+
+    @Test
+    fun `changes at the same moment get versions one after the other`() {
+        val shop = Shop(http)
+
+        val versions = Executors.newCachedThreadPool().use { threads ->
+            List(8) { index ->
+                threads.submit<Long> { shop.save(product("SKU-$index"))["version"].asLong() }
+            }.map { it.get() }
+        }
+
+        assertThat(versions.sorted()).isEqualTo((versions.min()..versions.min() + 7).toList())
+        assertThat(shop.owner.get("/products")["items"]).hasSize(8)
     }
 }

@@ -51,6 +51,12 @@ components:
           type: integer
           format: int64
           description: Only with the code journal-gap
+    Cents:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 100000000
+      description: At most a million dollars
     CashRounding:
       type: string
       enum: [NONE, NEAREST_NICKEL]

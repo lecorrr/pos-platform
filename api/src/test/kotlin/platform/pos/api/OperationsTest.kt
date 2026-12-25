@@ -41,6 +41,22 @@ class OperationsTest : ApiTest() {
     }
 
     @Test
+    fun `a character that PostgreSQL cannot store is a mistake of the caller`() {
+        val shop = Shop(http)
+        val product = mapOf("sku" to "A", "name" to "Mug\u0000", "taxCategory" to "general", "priceCents" to 1000)
+
+        val answers = listOf(
+            shop.owner.put("/products", mapOf("products" to listOf(product))),
+            shop.owner.get("/products?search=%00"),
+        )
+
+        assertThat(answers).allSatisfy {
+            assertThat(it.status).isEqualTo(400)
+            assertThat(it.code).isEqualTo("bad-request")
+        }
+    }
+
+    @Test
     fun `passwords are hashed slowly and with a lot of memory`() {
         val hash = SecurityConfig(TestHttp.json).passwordEncoder().encode(Shop.PASSWORD)
 

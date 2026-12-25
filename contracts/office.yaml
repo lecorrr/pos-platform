@@ -203,6 +203,57 @@ paths:
       responses:
         "204": { description: Its token no longer works }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /products:
+    get:
+      tags: [Catalog]
+      operationId: listProducts
+      parameters:
+        - name: search
+          in: query
+          description: Part of the name, or a whole SKU or barcode
+          schema: { type: string, maxLength: 100 }
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Products by name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPage" }
+    put:
+      tags: [Catalog]
+      operationId: saveProducts
+      summary: Add or change up to 5000 products in one step
+      description: |
+        A product is recognised by its SKU. All of them become one new version of the price book, or none if one is
+        wrong. Products that are the same as before stay as they are.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductList" }
+      responses:
+        "200":
+          description: What changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceBookChange" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /products/{productId}:
+    delete:
+      tags: [Catalog]
+      operationId: retireProduct
+      summary: Stop selling a product. Its promotions end with it
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: What changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceBookChange" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
   /stores/{storeId}/taxes:
     get:
       tags: [Catalog]
@@ -248,6 +299,14 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+    After:
+      name: after
+      in: query
+      schema: { type: string, maxLength: 200 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
   schemas:
     Credentials:
       type: object
@@ -341,6 +400,42 @@ components:
         register: { $ref: "#/components/schemas/RegisterInfo" }
         code: { type: string }
         expiresAt: { type: string, format: date-time }
+    ProductList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items: { $ref: "#/components/schemas/ProductInput" }
+    ProductInput:
+      type: object
+      required: [sku, name, taxCategory, priceCents]
+      properties:
+        sku: { type: string, pattern: "^[A-Za-z0-9._-]{1,40}$" }
+        barcode: { type: string, pattern: "^[0-9]{8,14}$" }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        taxCategory: { type: string, pattern: "^[a-z][a-z0-9-]{0,39}$" }
+        priceCents: { $ref: "common.yaml#/components/schemas/Cents" }
+    Product:
+      type: object
+      required: [productId, sku, name, taxCategory, priceCents]
+      properties:
+        productId: { type: string, format: uuid }
+        sku: { type: string }
+        barcode: { type: string }
+        name: { type: string }
+        taxCategory: { type: string }
+        priceCents: { type: integer, format: int64 }
+    ProductPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        next: { type: string }
     PriceBookChange:
       type: object
       required: [version, changed]

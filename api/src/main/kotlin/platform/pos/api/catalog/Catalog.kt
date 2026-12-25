@@ -1,15 +1,21 @@
 package platform.pos.api.catalog
 
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.OfficePrincipal
 import platform.pos.api.contract.office.PriceBookChangeDto
+import platform.pos.api.contract.office.ProductDto
+import platform.pos.api.contract.office.ProductInputDto
+import platform.pos.api.contract.office.ProductPageDto
 import platform.pos.api.contract.office.StoreTaxesDto
 import platform.pos.api.contract.office.TaxCategoryDto
 import platform.pos.api.contract.office.TaxRateDto
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
+import platform.pos.api.platform.Page
+import platform.pos.api.platform.PageCursor
 import platform.pos.api.platform.all
 import platform.pos.api.platform.one
 import platform.pos.api.platform.oneOrNull
@@ -23,6 +29,75 @@ class Catalog(
     private val transactions: MerchantTransactions,
     private val audit: AuditLog,
 ) {
+    fun listProducts(caller: OfficePrincipal, search: String?, after: String?, limit: Int): ProductPageDto =
+        transactions.read(caller.merchantId) {
+            val key = after?.let { PageCursor.parse(it, parts = 2) }
+            val sql = """
+                $PRODUCT
+                WHERE upper_inf(versions)
+                  AND (:search::text IS NULL OR name ILIKE :pattern OR sku = :search OR barcode = :search)
+                  AND (:afterName::text IS NULL OR (name, product_id) > (:afterName, :afterId::uuid))
+                ORDER BY name, product_id LIMIT :limit
+            """
+            val rows = db.sql(
+                sql,
+                "search" to search,
+                "pattern" to "%${search.orEmpty().replace(Regex("""([\\%_])"""), """\\$1""")}%",
+                "afterName" to key?.get(0),
+                "afterId" to key?.get(1),
+                "limit" to limit + 1,
+            ).all<ProductDto>()
+            val page = Page(rows, limit) { PageCursor.of(it.name, it.productId) }
+            ProductPageDto(page.items, page.next)
+        }
+
+    fun saveProducts(caller: OfficePrincipal, products: List<ProductInputDto>): PriceBookChangeDto {
+        requireOnce(products.map { it.sku }, "SKU")
+        requireOnce(products.mapNotNull { it.barcode }, "barcode")
+        return change(caller, "products-saved") { version ->
+            addTaxCategories(caller, products.map { it.taxCategory }.distinct())
+            val current = db.sql(
+                "$PRODUCT WHERE upper_inf(versions) AND sku = ANY(:skus)",
+                "skus" to products.map { it.sku }.toTypedArray(),
+            ).all<ProductDto>().associateBy { it.sku }
+            val changed = products.filter { !it.isSameAs(current[it.sku]) }
+            endProducts(changed.mapNotNull { current[it.sku]?.productId }, version)
+            changed.forEach { insert(caller, it, current[it.sku]?.productId ?: UUID.randomUUID(), version) }
+            changed.size
+        }
+    }
+
+    private fun ProductInputDto.isSameAs(product: ProductDto?): Boolean =
+        product != null && name == product.name && barcode == product.barcode &&
+            taxCategory == product.taxCategory && priceCents == product.priceCents
+
+    private fun insert(caller: OfficePrincipal, product: ProductInputDto, productId: UUID, version: Long) {
+        val sql = """
+            INSERT INTO products (merchant_id, product_id, versions, sku, barcode, name, tax_category, price_cents)
+            VALUES (:merchant, :product, int8range(:version, NULL), :sku, :barcode, :name, :category, :price)
+        """
+        db.sql(
+            sql,
+            "merchant" to caller.merchantId,
+            "product" to productId,
+            "version" to version,
+            "sku" to product.sku,
+            "barcode" to product.barcode,
+            "name" to product.name,
+            "category" to product.taxCategory,
+            "price" to product.priceCents,
+        ).update()
+    }
+
+    fun retireProduct(caller: OfficePrincipal, productId: UUID): PriceBookChangeDto =
+        change(caller, "product-retired") { version ->
+            if (endProducts(listOf(productId), version) == 0) throw ApiProblem.notFound("product")
+            1
+        }
+
+    private fun endProducts(productIds: List<UUID>, version: Long): Int =
+        end("products", "product_id", productIds, version)
+
     fun taxes(caller: OfficePrincipal, storeId: UUID): StoreTaxesDto = transactions.read(caller.merchantId) {
         requireStore(storeId)
         val names = db.sql("SELECT name FROM tax_categories ORDER BY name").all<String>()
@@ -102,12 +177,22 @@ class Catalog(
             ?: throw ApiProblem.notFound("store")
     }
 
+    /** Ends rows with the version before [version]. */
+    private fun end(table: String, column: String, ids: List<UUID>, version: Long): Int = db.sql(
+        """
+        UPDATE $table SET versions = int8range(lower(versions), :version)
+        WHERE $column = ANY(:ids) AND upper_inf(versions)
+        """,
+        "version" to version,
+        "ids" to ids.toTypedArray(),
+    ).update()
+
     /**
      * Makes a new version. The row of the merchant is locked until the end, so versions are made one after the other,
      * and a till that asks in between sees either all of a change or nothing of it. A change that changes nothing makes
      * no version.
      */
-    private fun change(caller: OfficePrincipal, action: String, work: (Long) -> Int): PriceBookChangeDto =
+    private fun change(caller: OfficePrincipal, action: String, work: (Long) -> Int): PriceBookChangeDto = try {
         transactions.write(caller.merchantId) {
             val version = db.sql("SELECT price_book_version + 1 FROM merchants FOR NO KEY UPDATE").one<Long>()
             val changed = work(version)
@@ -116,9 +201,17 @@ class Catalog(
             audit.add(caller.merchantId, caller.userId, action, "price book $version")
             PriceBookChangeDto(version, changed)
         }
+    } catch (failure: DataIntegrityViolationException) {
+        if ("products_barcode_names_one_product" !in failure.message.orEmpty()) throw failure
+        throw ApiProblem.conflict("barcode-in-use", "Another product has one of these barcodes")
+    }
 
     private fun requireOnce(values: List<String>, what: String) {
         val twice = values.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.firstOrNull() ?: return
         throw ApiProblem.badRequest("The $what $twice is in the list twice")
+    }
+
+    private companion object {
+        const val PRODUCT = "SELECT product_id, sku, barcode, name, tax_category, price_cents FROM products"
     }
 }

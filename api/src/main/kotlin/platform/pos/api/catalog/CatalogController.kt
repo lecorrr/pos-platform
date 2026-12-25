@@ -5,6 +5,8 @@ import org.springframework.web.bind.annotation.RestController
 import platform.pos.api.access.CurrentPrincipal
 import platform.pos.api.contract.office.CatalogApi
 import platform.pos.api.contract.office.PriceBookChangeDto
+import platform.pos.api.contract.office.ProductListDto
+import platform.pos.api.contract.office.ProductPageDto
 import platform.pos.api.contract.office.StoreTaxesDto
 import platform.pos.api.platform.OFFICE_API
 import java.util.UUID
@@ -12,6 +14,15 @@ import java.util.UUID
 @RestController
 @RequestMapping(OFFICE_API)
 class CatalogController(private val catalog: Catalog, private val principal: CurrentPrincipal) : CatalogApi {
+    override fun listProducts(search: String?, after: String?, limit: Int): ProductPageDto =
+        catalog.listProducts(principal.office(), search?.ifBlank { null }, after, limit)
+
+    override fun saveProducts(productListDto: ProductListDto): PriceBookChangeDto =
+        catalog.saveProducts(principal.office(), productListDto.products)
+
+    override fun retireProduct(productId: UUID): PriceBookChangeDto =
+        catalog.retireProduct(principal.office(), productId)
+
     override fun getTaxes(storeId: UUID): StoreTaxesDto = catalog.taxes(principal.office(), storeId)
 
     override fun setTaxes(storeId: UUID, storeTaxesDto: StoreTaxesDto): PriceBookChangeDto =

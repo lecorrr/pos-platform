@@ -2,6 +2,7 @@ package platform.pos.api.platform
 
 import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.dao.NonTransientDataAccessResourceException
 import org.springframework.dao.RecoverableDataAccessException
 import org.springframework.dao.TransientDataAccessException
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
+import java.sql.SQLException
 
 /**
  * An answer other than success, as RFC 9457 problem details. The code is for programs and never changes; the detail is
@@ -56,6 +58,10 @@ fun isTransientDatabaseFailure(failure: Exception): Boolean =
     failure is TransientDataAccessException || failure is RecoverableDataAccessException ||
         failure is NonTransientDataAccessResourceException || failure is TransactionException
 
+/** A text with the character NUL, which JSON can hold and PostgreSQL cannot. */
+private fun isUnstorableText(failure: Exception): Boolean =
+    failure is DataAccessException && (failure.mostSpecificCause as? SQLException)?.sqlState == "22021"
+
 @RestControllerAdvice
 class ProblemHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -80,6 +86,10 @@ class ProblemHandler : ResponseEntityExceptionHandler() {
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "5")
                 .body(problemOf(HttpStatus.SERVICE_UNAVAILABLE, "try-again", "Please try again in a few seconds"))
+        }
+        if (isUnstorableText(failure)) {
+            val problem = ApiProblem.badRequest("A text has a character in it that cannot be stored")
+            return ResponseEntity.badRequest().body(handle(problem))
         }
         log.error("Request failed", failure)
         val problem =
