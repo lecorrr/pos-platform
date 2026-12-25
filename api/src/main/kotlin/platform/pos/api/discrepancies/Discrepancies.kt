@@ -67,6 +67,20 @@ class Discrepancies(
         ).update()
     }
 
+    /** Closes discrepancies that are none any more, for example because the missing sale arrived. */
+    fun resolve(kind: DiscrepancyKindDto, subjects: Collection<String>, note: String) {
+        if (subjects.isEmpty()) return
+        db.sql(
+            """
+            UPDATE discrepancies SET closed_at = now(), closing_note = :note
+            WHERE kind = :kind AND subject = ANY(:subjects) AND closed_at IS NULL
+            """,
+            "kind" to kind.name,
+            "subjects" to subjects.toTypedArray(),
+            "note" to note,
+        ).update()
+    }
+
     fun list(caller: OfficePrincipal, onlyOpen: Boolean, after: String?, limit: Int): DiscrepancyPageDto =
         transactions.read(caller.merchantId) {
             val rows = db.sql(

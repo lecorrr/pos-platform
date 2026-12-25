@@ -11,6 +11,19 @@ import java.util.concurrent.Executors
 
 class JournalTest : ApiTest() {
     @Test
+    fun `entries are stored in order, and the till learns how far the server is`() {
+        val shop = Shop(http)
+        val till = shop.till()
+
+        val answer = till.send(till.openShift(), till.moveCash(500), till.closeShift(10_500))
+
+        assertThat(answer.status).isEqualTo(200)
+        assertThat(answer["lastSeq"].asLong()).isEqualTo(3)
+        assertThat(answer["quarantined"]).isEmpty()
+        assertThat(till.api.get("/state")["lastSeq"].asLong()).isEqualTo(3)
+    }
+
+    @Test
     fun `sending again changes nothing`() {
         val shop = Shop(http)
         val till = shop.till()
@@ -78,6 +91,28 @@ class JournalTest : ApiTest() {
 
         assertThat(till.send(open, till.moveCash(2)).status).isEqualTo(400)
         assertThat(count(shop, "journal_entries")).isZero()
+    }
+
+    @Test
+    fun `an entry that cannot be used is kept and does not hold up the others`() {
+        val shop = Shop(http)
+        val till = shop.till()
+
+        val answer = till.send(
+            till.openShift(),
+            till.entry("GIFT_CARD_SOLD", mapOf("amountCents" to 5000)),
+            till.entry("CASH_MOVED", mapOf("shiftId" to "no uuid")),
+            till.moveCash(0),
+            till.closeShift(10_000),
+        )
+
+        assertThat(answer.status).isEqualTo(200)
+        assertThat(answer["lastSeq"].asLong()).isEqualTo(5)
+        assertThat(answer["quarantined"].values().map { it["seq"].asLong() }).containsExactly(2, 3, 4)
+        assertThat(count(shop, "shifts WHERE closed_at IS NOT NULL")).isEqualTo(1)
+        assertThat(shop.discrepancies().map { it["kind"].asString() }).hasSize(3).containsOnly("QUARANTINED_ENTRY")
+        assertThat(shop.discrepancies().map { it["detail"].asString() })
+            .anyMatch { it == "GIFT_CARD_SOLD number 2: This version of the server does not know this kind" }
     }
 
     @Test

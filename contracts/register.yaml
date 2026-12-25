@@ -256,4 +256,12 @@ components:
           maximum: 100000000
           description: Negative when money leaves the drawer
         reason: { type: string, minLength: 1, maxLength: 200 }
+    ShiftClosed:
+      type: object
+      description: Content of a SHIFT_CLOSED entry
+      required: [shiftId, cashier, countedCents]
+      properties:
+        shiftId: { type: string, format: uuid }
+        cashier: { $ref: "#/components/schemas/Cashier" }
+        countedCents: { $ref: "common.yaml#/components/schemas/Cents" }
     Cashier: { type: string, minLength: 1, maxLength: 60 }

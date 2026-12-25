@@ -16,6 +16,7 @@ tags:
   - name: Users
   - name: Stores
   - name: Catalog
+  - name: Shifts
   - name: Discrepancies
 paths:
   /session:
@@ -329,6 +330,20 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /shifts:
+    get:
+      tags: [Shifts]
+      operationId: listShifts
+      parameters:
+        - $ref: "#/components/parameters/StoreId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Shifts, the latest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShiftPage" }
   /discrepancies:
     get:
       tags: [Discrepancies]
@@ -385,6 +400,10 @@ components:
       name: limit
       in: query
       schema: { type: integer, format: int32, minimum: 1, maximum: 200, default: 50 }
+    StoreId:
+      name: storeId
+      in: query
+      schema: { type: string, format: uuid }
   schemas:
     Credentials:
       type: object
@@ -566,6 +585,27 @@ components:
       properties:
         jurisdiction: { type: string, minLength: 1, maxLength: 100, example: New York State }
         rateMillionths: { type: integer, format: int32, minimum: 1, maximum: 300000 }
+    Shift:
+      type: object
+      required: [shiftId, storeId, registerId, openedAt, openedBy, floatCents]
+      properties:
+        shiftId: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        registerId: { type: string, format: uuid }
+        openedAt: { type: string, format: date-time }
+        openedBy: { type: string }
+        floatCents: { type: integer, format: int64 }
+        closedAt: { type: string, format: date-time }
+        expectedCents: { type: integer, format: int64, description: What should be in the drawer }
+        countedCents: { type: integer, format: int64, description: What was in it }
+    ShiftPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Shift" }
+        next: { type: string }
     DiscrepancyKind:
       type: string
       description: |
