@@ -148,6 +148,25 @@ class SalesTest : ApiTest() {
         assertThat(shop.owner.get("/sales?from=2024-12-02&to=2026-12-01").status).isEqualTo(400)
     }
 
+    @Test
+    fun `any till finds a sale by the code on its receipt`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val sold = shop.till().loadPrices()
+        val sale = sold.sale(mug to 3)
+        sold.hand(sale)
+        val other = shop.till()
+        other.hand(other.refund(sale, 1 to 1))
+
+        val found = other.api.get("/sales/${sale["receiptToken"]}")
+
+        assertThat(found["saleId"].asString()).isEqualTo(sale["saleId"])
+        assertThat(found["lines"].single()["quantity"].asInt()).isEqualTo(3)
+        assertThat(found["lines"].single()["refundedQuantity"].asInt()).isEqualTo(1)
+        assertThat(other.api.get("/sales/${TestTill.receiptToken()}").status).isEqualTo(404)
+        assertThat(Shop(http).till().api.get("/sales/${sale["receiptToken"]}").status).isEqualTo(404)
+    }
+
     companion object {
         @Suppress("UNCHECKED_CAST")
         private val Entry.lines get() = content["lines"] as List<Map<String, Any?>>

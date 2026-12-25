@@ -16,6 +16,7 @@ tags:
   - name: Enrolment
   - name: PriceBook
   - name: Journal
+  - name: SoldSales
 paths:
   /enrolment:
     post:
@@ -95,6 +96,24 @@ paths:
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
         "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /sales/{receiptToken}:
+    get:
+      tags: [SoldSales]
+      operationId: getSaleByReceipt
+      summary: Find any till's sale by the code on its receipt, to refund it
+      parameters:
+        - name: receiptToken
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z2-7]{26}$" }
+      responses:
+        "200":
+          description: The sale, and how much of it was refunded already
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SoldSale" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
 components:
   securitySchemes:
     registerToken:
@@ -358,3 +377,22 @@ components:
       type: string
       pattern: "^[a-z2-7]{26}$"
       description: 130 random bits the till picks, so that it can print the receipt's link without a network
+    SoldSale:
+      type: object
+      required: [saleId, occurredAt, lines]
+      properties:
+        saleId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/SoldLine" }
+    SoldLine:
+      type: object
+      required: [lineNo, productName, quantity, refundedQuantity, netCents, taxCents]
+      properties:
+        lineNo: { type: integer, format: int32 }
+        productName: { type: string }
+        quantity: { type: integer, format: int32 }
+        refundedQuantity: { type: integer, format: int32 }
+        netCents: { type: integer, format: int64 }
+        taxCents: { type: integer, format: int64 }

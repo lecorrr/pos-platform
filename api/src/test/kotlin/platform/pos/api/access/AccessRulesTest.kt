@@ -54,6 +54,7 @@ class AccessRulesTest : ApiTest() {
                 "promotionId" to promotion,
                 "saleId" to sale["saleId"].toString(),
                 "discrepancyId" to shop.discrepancies().single()["discrepancyId"].asString(),
+                "receiptToken" to sale["receiptToken"].toString(),
             )
         }
     }
@@ -134,6 +135,13 @@ class AccessRulesTest : ApiTest() {
 
         assertThat(http.Till(null).send(operation.method, path, body).status).isEqualTo(401)
         assertThat(http.Till("x".repeat(43)).send(operation.method, path, body).status).isEqualTo(401)
+    }
+
+    @Test
+    fun `a till cannot reach anything of another merchant`() {
+        val ids = theirs.ids
+
+        assertThat(myTill.api.get("/sales/${ids["receiptToken"]}").status).isEqualTo(404)
     }
 
     @Test
