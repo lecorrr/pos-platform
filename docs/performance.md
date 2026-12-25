@@ -277,6 +277,23 @@ just opened a store did that, and then had two.
 Now the session makes its note before the work (`flush-mode: immediate`), and `BusyDatabaseTest` holds on to a session
 to see that nothing is done then.
 
+### A statement of its own for each row
+
+No measurement had shown this one, because nobody had tried a settlement file in which nothing fits. Each finding was a
+statement of its own, and a file from the wrong merchant has one in every line. All tills of the merchant wait during
+that time. An import of 5,000 products was 5,000 statements as well, and meanwhile nobody else can change a price.
+
+Now all rows go to the database together, and the driver makes a few long statements of them (`sqlForAll`):
+
+| | Before | Now |
+|---|---:|---:|
+| 5,000 products, each with a new price | 2.4 s | 1.2 s |
+| A settlement file with 20,000 payments that nobody knows | 5.0 s | 1.8 s |
+
+Each number is the median of three runs of each release, taken in turns on 25 December 2026: twelve imports of products
+and nine files, on 4 processors with 2.3 GHz, with the database beside the API. If there is a network in between, each
+statement of before also waited for its answer.
+
 ## What did not help
 
 - **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first
