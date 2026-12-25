@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.1.3
+
+`make stress` is new. For half an hour it gives the platform a much worse day than any shop would: chains of stores sell
+as fast as they can, with bad networks and power cuts, strangers try every door, hundreds of requests never end, and
+somebody works in the back office all the while. Then come an ordinary busy day and the six drills, and at the end a
+list of what held and what did not. Its first runs did not hold, and this release is what they brought up:
+
+- **Strangers could fill the database.** Whoever asked for something in the back office without signing in got a session
+  all the same, and sessions are in the database: 23,000 of them after a few minutes. If no connection was free at that
+  moment, the answer was 500 instead of 401. Now only who signs in has a session.
+- **A hundred requests that begin and never end silenced an instance.** The server waited a minute for the rest and,
+  after its answer, another minute. In the second one each of them held two of the 200 threads. Now it waits ten
+  seconds, once.
+- **Long reports took the connections from the tills.** Beside 30 reports over a year, a hand-over took three seconds
+  instead of 15 milliseconds. Now three reports run at a time on each instance, and the others wait for their turn.
+- **Receipts fell behind.** They went to their queue one at a time, about ten a second under load, while more than a
+  hundred came in. Now 200 go together, and the oldest one waits for less than a minute at worst.
+- **"Please try again" could mean that it was done.** A session noted when it was last used after the work. If the
+  database was too busy for that, whoever had just opened a store was asked to try again, and then had two. Now the
+  session does that first, and who is asked to try again can be sure that nothing has happened.
+- What breaks inside the server no longer looks like a missing sign-in. A till that hears 401 asks for a new code.
+- The database gives up on a statement after 25 seconds, before the server does. It used to go on for nobody.
+- If the queue of the receipts is away, that is one line in the log for each request, and no longer two stack traces.
+  With thousands of receipts waiting, they came to 180 MB in five minutes.
+- The load balancer closes connections that nobody uses before the server does. The other way round, a request now and
+  then met one that was just being closed, and the answer was 502.
+- Whoever is quicker than the list of tax categories can no longer send off a product without one, and be told to
+  choose from an empty list.
+- Several people can sign up a merchant at the same moment. One of them used to hear that the state is locked.
+- Whoever stops a deploy no longer leaves the state locked. Terraform finishes what it has begun, and unlocks it.
+- A drill that is stopped halfway puts everything back, also if its window is closed. After "the database is lost" there
+  used to be an empty one.
+- On a computer with many processors an instance came close to its limit of memory. Now it sees two of them, as on AWS.
+- The scripts calculate correctly where people write a decimal comma.
+- `make e2e` shows how far it is with the browser, which it fetches the first time. That is 1 GB, and it looked as if
+  nothing happened.
+
+A platform of an older version that is still running has to stop first, with `make down`.
+
 ## 0.1.2
 
 What the first run on another machine brought up, and two more mistakes that came to light on the way.

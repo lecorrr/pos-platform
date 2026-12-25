@@ -38,8 +38,8 @@ Boxes with double edges are SQS queues, each with a dead-letter queue.
 ## Run it
 
 Needs Linux, Docker 25 or newer with Compose, 8 GB of memory and 20 GB of disk for it, Java 21, and Node 22.22 or
-newer. The ports 3000, 4566, 9090 and 9093 have to be free. Nobody has tried it on macOS or Windows, and the scripts use
-options of GNU tools.
+newer. The ports 3000, 4566, 9090 and 9093 have to be free. It has been tried on Ubuntu 24.04 and 26.04. Nobody has
+tried it on macOS or Windows, and the scripts use options of GNU tools.
 
 ```bash
 make up        # builds everything and starts it: about five minutes
