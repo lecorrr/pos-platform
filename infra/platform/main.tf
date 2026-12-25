@@ -13,6 +13,8 @@ locals {
     api = "api.${var.host}"
   }
 
+  receipts_address = local.https ? "https://${local.hosts.receipts}" : "http://${local.hosts.receipts}:4566"
+
   # What the pipeline has put into the account, see infra/account.
   code = {
     bucket = data.aws_s3_bucket.releases.bucket
@@ -84,4 +86,18 @@ module "operator" {
     owner_secret_arn  = module.database.owner_secret_arn
     app_secret_arn    = module.database.app_secret_arn
   }
+}
+
+module "receipts" {
+  source = "../modules/receipts"
+
+  name                 = local.name
+  host                 = local.hosts.receipts
+  certificate_arn      = aws_acm_certificate_validation.this.certificate_arn
+  code                 = local.code
+  architecture         = var.architecture
+  permissions_boundary = local.boundary
+  receipt_days         = var.receipt_days
+  https                = local.https
+  is_protected         = var.is_protected
 }

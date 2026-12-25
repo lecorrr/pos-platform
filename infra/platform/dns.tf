@@ -38,3 +38,21 @@ resource "aws_acm_certificate_validation" "this" {
   certificate_arn         = aws_acm_certificate.this.arn
   validation_record_fqdns = [for record in aws_route53_record.certificate : record.fqdn]
 }
+
+resource "aws_route53_record" "hosts" {
+  for_each = merge([
+    for type in ["A", "AAAA"] : {
+      "receipts ${type}" = { host = local.hosts.receipts, type = type, distribution = module.receipts.distribution }
+    }
+  ]...)
+
+  zone_id = data.aws_route53_zone.this.zone_id
+  name    = each.value.host
+  type    = each.value.type
+
+  alias {
+    name                   = each.value.distribution.domain_name
+    zone_id                = each.value.distribution.hosted_zone_id
+    evaluate_target_health = false
+  }
+}

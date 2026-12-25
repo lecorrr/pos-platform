@@ -72,6 +72,11 @@ variable "password_version" {
   description = "Raise it to give the database new passwords"
 }
 
+variable "receipt_days" {
+  type    = number
+  default = 730
+}
+
 variable "emulator" {
   type = object({
     api_addresses = list(string)

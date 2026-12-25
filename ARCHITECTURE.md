@@ -99,6 +99,7 @@ message twice makes the same page twice.
 |---|---|---|
 | The till's disk | Its journal (90 days), its prices, what is unfinished | The shop has to sell without a network |
 | PostgreSQL | Journals as they came, and everything derived from them; users, sessions, outbox, audit log | Transactions across all of it, and the separation of merchants by the database itself |
+| S3, `receipts` | The pages (two years) | Read by strangers with a link, and never by the API |
 | Secrets Manager | Two passwords of the database | Written by Terraform without being in its state |
 
 ## When something fails

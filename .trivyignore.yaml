@@ -20,6 +20,13 @@ misconfigurations:
       would hurt most, the state and the releases, is denied right below.
     expired_at: 2027-12-31
 
+  - id: AWS-0011
+    paths: [infra/modules/receipts/website.tf]
+    statement: >-
+      Receipts are files from a bucket, out of the cache, for whoever knows an address with 130 random bits in it. There
+      is no code behind them that a firewall could protect, and it would cost more than what it lets through.
+    expired_at: 2027-12-31
+
   - id: DS-0002
     paths: [ci/tools/Dockerfile]
     statement: >-
