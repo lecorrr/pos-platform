@@ -12,6 +12,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.Event
 import software.amazon.awssdk.services.sqs.SqsClient
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName.QUEUE_ARN
@@ -62,17 +63,24 @@ object TestAws {
 
     private val receipts = ConcurrentHashMap<String, ReceiptMessage>()
 
-    /** The message for one receipt. Those of other tests are kept for them. */
+    /** The message for one receipt. Hundreds from other tests can be in front of it. */
     fun receipt(token: String): ReceiptMessage = eventually {
-        receive(RECEIPTS_QUEUE).map(ReceiptMessage::fromJson).forEach { receipts[it.receiptToken] = it }
+        do {
+            val arrived = receive(RECEIPTS_QUEUE).map(ReceiptMessage::fromJson)
+            arrived.forEach { receipts[it.receiptToken] = it }
+        } while (arrived.isNotEmpty() && receipts[token] == null)
         receipts[token]
     }
 
-    /** Takes what is in a queue right now. */
+    /** Takes up to ten messages that are in a queue right now. */
     fun receive(queue: String): List<String> {
-        val messages = sqs.receiveMessage { it.queueUrl(queueUrl(queue)).maxNumberOfMessages(10) }.messages()
-        messages.forEach { taken ->
-            sqs.deleteMessage { it.queueUrl(queueUrl(queue)).receiptHandle(taken.receiptHandle()) }
+        val url = queueUrl(queue)
+        val messages = sqs.receiveMessage { it.queueUrl(url).maxNumberOfMessages(10) }.messages()
+        if (messages.isNotEmpty()) {
+            val taken = messages.map {
+                DeleteMessageBatchRequestEntry.builder().id(it.messageId()).receiptHandle(it.receiptHandle()).build()
+            }
+            sqs.deleteMessageBatch { it.queueUrl(url).entries(taken) }
         }
         return messages.map { it.body() }
     }
