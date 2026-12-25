@@ -5,6 +5,7 @@ import com.github.ajalt.clikt.command.main
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.int
@@ -25,6 +26,7 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
     private val tills by option(help = "Per store").int().restrictTo(min = 1).default(2)
     private val days by option(help = "Days before today to work through").int().restrictTo(min = 0).default(14)
     private val customers by option(help = "Per till and day").int().restrictTo(min = 0).default(40)
+    private val troubles by option(help = "Bad networks, loose cables and power cuts").flag()
     private val seed by option().long().default(1)
     private val name by option(help = "Added to the names of the stores, for a second run").default("")
 
@@ -38,6 +40,7 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
             tillsPerStore = tills,
             days = days,
             customers = customers,
+            troubles = if (troubles) Troubles.MANY else Troubles.NONE,
             seed = seed,
             runName = name,
         )

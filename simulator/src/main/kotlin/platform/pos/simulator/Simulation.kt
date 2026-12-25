@@ -27,6 +27,7 @@ data class Plan(
     val tillsPerStore: Int,
     val days: Int,
     val customers: Int,
+    val troubles: Troubles = Troubles.NONE,
     val seed: Long = 1,
     val runName: String = "",
 )
@@ -52,7 +53,7 @@ class Simulation(
         val tills = openStores()
         val town = Town(bank, signUpMembers(tills.first()))
         val crews = tills.map {
-            SimulatedTill(it.fileName.toString(), it, town, Random(random.nextLong()))
+            SimulatedTill(it.fileName.toString(), it, town, plan.troubles, Random(random.nextLong()))
         }
 
         say("The stores are open")
@@ -61,7 +62,7 @@ class Simulation(
         val duration = start.elapsedNow()
         val served = crews.sumOf { it.served }
         val lost = crews.sumOf { it.lost }
-        say("$served customers served and $lost lost in $duration")
+        say("$served customers served and $lost lost in $duration, ${crews.sumOf { it.powerCuts }} power cuts")
         // Numbers agree easily when nothing happens.
         check(served > 4 * lost) { "Most customers should get what they want" }
 

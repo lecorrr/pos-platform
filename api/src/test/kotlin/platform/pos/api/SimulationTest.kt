@@ -9,16 +9,17 @@ import platform.pos.schema.TestDatabase
 import platform.pos.simulator.Office
 import platform.pos.simulator.Plan
 import platform.pos.simulator.Simulation
+import platform.pos.simulator.Troubles
 import java.nio.file.Path
 import java.util.UUID
 
-/** Real tills against the real API, for a week. */
+/** Real tills against the real API: a week with bad networks and power cuts. */
 class SimulationTest : ApiTest() {
     @Test
-    fun `the numbers of the tills, the server and the bank agree`(@TempDir directory: Path) {
+    fun `whatever happens, the numbers of the tills, the server and the bank agree`(@TempDir directory: Path) {
         val email = "${UUID.randomUUID()}@example.com"
         val merchant = NewMerchant(TestDatabase.owner).create("Simulated Goods", "Olga Owner", email)
-        val plan = Plan(stores = 2, tillsPerStore = 2, days = 7, customers = 12)
+        val plan = Plan(stores = 2, tillsPerStore = 2, days = 7, customers = 12, troubles = Troubles.MANY)
 
         val differences = Office(address).use { office ->
             runBlocking {

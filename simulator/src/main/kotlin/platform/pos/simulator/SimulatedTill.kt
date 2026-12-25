@@ -11,22 +11,55 @@ import platform.pos.register.HttpPosServer
 import platform.pos.register.Loyalty
 import platform.pos.register.NotPossible
 import platform.pos.register.PayWith
+import platform.pos.register.PosServer
 import platform.pos.register.Sync
 import platform.pos.register.Till
+import platform.pos.register.Unreachable
 import platform.pos.register.accessOf
 import platform.pos.register.contract.CardPaymentDto
+import platform.pos.register.contract.JournalEntryDto
+import java.io.IOException
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.copyToRecursively
+import kotlin.io.path.deleteRecursively
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
+/** How often something goes wrong: 0.1 is every tenth time. */
+data class Troubles(
+    /** The network goes away for a few customers. */
+    val outage: Double = 0.0,
+    /** A single request or its answer gets lost. */
+    val lostMessage: Double = 0.0,
+    /** The terminal's cable is loose. */
+    val lostPayment: Double = 0.0,
+    /** Somebody pulls the plug, at the worst moment. */
+    val powerCut: Double = 0.0,
+) {
+    companion object {
+        val NONE = Troubles()
+        val MANY = Troubles(outage = 0.04, lostMessage = 0.05, lostPayment = 0.05, powerCut = 0.01)
+    }
+}
+
 /** What the people around one till do. */
-class SimulatedTill(val name: String, val directory: Path, private val town: Town, private val random: Random) {
+@OptIn(ExperimentalPathApi::class)
+class SimulatedTill(
+    val name: String,
+    directory: Path,
+    private val town: Town,
+    private val troubles: Troubles,
+    private val random: Random,
+) {
+    private class PowerCut : RuntimeException("The power is gone")
+
     /** One customer after the other. The clock of a till in the past stands still while it serves somebody. */
     private class TillClock(var now: Instant? = null) : Clock() {
         override fun instant(): Instant = now ?: Instant.now()
@@ -37,22 +70,33 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
     }
 
     private val clock = TillClock()
+    private var customersWithoutNetwork = 0
 
     var served = 0
         private set
     var lost = 0
         private set
+    var powerCuts = 0
+        private set
 
-    /** The till while it is on. */
+    /** Where the till keeps its things. It moves at every power cut. */
+    var directory: Path = directory
+        private set
+
+    /** Everything from one start of the till to the next power cut. */
     private inner class Running(val scope: CoroutineScope) {
-        private val access = checkNotNull(accessOf(directory))
+        val home = directory
+        private val access = checkNotNull(accessOf(home))
         private val http = HttpPosServer(access.address, access.token, clock)
         private lateinit var syncing: Job
         lateinit var till: Till
             private set
 
+        @Volatile
+        private var hasPower = true
+
         suspend fun start(): Running {
-            till = Till.open(directory, http, Terminal(), clock)
+            till = Till.open(home, Network(), Terminal(), clock)
             // Nobody opens a store with a till that has never seen a price.
             while (till.prices.version == 0L) till.sync.round()
             syncing = scope.launch { till.sync.run() }
@@ -65,10 +109,50 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
             http.close()
         }
 
+        /** What is on the disk at this moment is all that the till has when it starts again. */
+        suspend fun maybeCutPower() {
+            if (random.nextDouble() >= troubles.powerCut) return
+            hasPower = false
+            syncing.cancelAndJoin()
+            directory = home.resolveSibling("$name-${++powerCuts}")
+            home.copyToRecursively(directory, followLinks = false)
+            throw PowerCut()
+        }
+
+        /** The way to the server. A message can get lost, and so can its answer. */
+        private inner class Network : PosServer by http {
+            // Two coroutines use the network, and a Random is for one.
+            private val random = Random(this@SimulatedTill.random.nextLong())
+
+            private suspend fun <T> cross(request: suspend PosServer.() -> T): T {
+                if (!hasPower || customersWithoutNetwork > 0) throw Unreachable("No network")
+                if (random.nextDouble() < troubles.lostMessage / 2) throw Unreachable("The request got lost")
+                val answer = http.request()
+                if (random.nextDouble() < troubles.lostMessage / 2) throw Unreachable("The answer got lost")
+                return answer
+            }
+
+            override suspend fun state() = cross { state() }
+
+            override suspend fun priceBook(since: Long) = cross { priceBook(since) }
+
+            override suspend fun append(entries: List<JournalEntryDto>) = cross { append(entries) }
+
+            override suspend fun saleByReceipt(receiptToken: String) = cross { saleByReceipt(receiptToken) }
+
+            override suspend fun member(phone: String) = cross { member(phone) }
+
+            override suspend fun redeem(redemptionId: String, memberId: String, points: Long) =
+                cross { redeem(redemptionId, memberId, points) }.also { maybeCutPower() }
+        }
+
         private inner class Terminal : CardTerminal {
             private suspend fun pay(reference: String, cents: Long): CardTerminal.Answer {
+                if (!hasPower) throw IOException("No power")
                 if (random.nextInt(50) == 0) return CardTerminal.Answer.Declined("insufficient funds")
                 town.bank.pay(reference, cents, clock.instant())
+                maybeCutPower()
+                if (random.nextDouble() < troubles.lostPayment) throw IOException("The cable is loose")
                 return CardTerminal.Answer.Approved(CardPaymentDto(reference, BRANDS.random(random), "4242"))
             }
 
@@ -77,6 +161,7 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
             override suspend fun payBack(reference: String, amountCents: Long) = pay(reference, -amountCents)
 
             override suspend fun cancel(reference: String) {
+                if (!hasPower || random.nextDouble() < troubles.lostPayment) throw IOException("No answer")
                 town.bank.cancel(reference)
             }
         }
@@ -88,18 +173,28 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
      * @param days when customers come, by day
      */
     suspend fun workThrough(days: List<List<Instant>>) = coroutineScope {
-        val running = Running(this).start()
+        var running = Running(this).start()
         for (customers in days) {
             clock.now = customers.first().minusSeconds(600)
-            running.openShift()
+            running = running.surviving { openShift() }
             for (customer in customers) {
                 clock.now = customer
-                running.serve()
+                running = running.surviving { serve() }
             }
             clock.now = customers.last().plusSeconds(600)
-            running.closeShift()
+            running = running.surviving { closeShift() }
         }
         running.handOverTheRest()
+    }
+
+    /** Runs a step, and starts the till again when the power fails. Returns what is running then. */
+    private suspend fun Running.surviving(step: suspend Running.() -> Unit): Running = try {
+        step()
+        this
+    } catch (_: PowerCut) {
+        stop()
+        home.deleteRecursively()
+        Running(scope).start().surviving(step)
     }
 
     private suspend fun Running.openShift() {
@@ -112,11 +207,17 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
     }
 
     private suspend fun Running.serve() {
+        if (customersWithoutNetwork > 0) {
+            customersWithoutNetwork--
+        } else if (random.nextDouble() < troubles.outage) {
+            customersWithoutNetwork = random.nextInt(1, 15)
+        }
+        maybeCutPower()
         try {
             if (random.nextInt(25) == 0) refund() else sell()
             served++
         } catch (_: NotPossible) {
-            // A declined card. The customer leaves.
+            // A declined card, or no network for something that needs it. The customer leaves.
             lost++
         }
     }
@@ -146,8 +247,9 @@ class SimulatedTill(val name: String, val directory: Path, private val town: Tow
         till.refund(code, mapOf(line.lineNo to quantity), if (random.nextBoolean()) PayWith.Card else PayWith.Cash())
     }
 
-    /** The stores close when the server has everything. */
+    /** In the evening the network is fine again. */
     private suspend fun Running.handOverTheRest() {
+        customersWithoutNetwork = 0
         val end = TimeSource.Monotonic.markNow() + 2.minutes
         while (true) {
             val status = till.sync.round()
