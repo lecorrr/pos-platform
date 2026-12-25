@@ -7,6 +7,12 @@ misconfigurations:
       second place where access is decided. The buckets are closed, and roles of one account are all that can read them.
     expired_at: 2027-12-31
 
+  - id: AWS-0104
+    statement: >-
+      Only to port 443, for the services of AWS, packages and images. A security group knows addresses and no names.
+      Private endpoints would cost about seven dollars a month for each service and zone.
+    expired_at: 2027-12-31
+
   - id: AWS-0345
     paths: [infra/account/pipeline.tf]
     statement: >-

@@ -8,6 +8,27 @@ variable "environment" {
   description = "prod, staging or local. It is part of every name"
 }
 
+variable "release" {
+  type        = string
+  description = "What to run: the version that the pipeline has put into this account"
+
+  validation {
+    condition     = can(regex("^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$", var.release))
+    error_message = "A release is a tag of a container image, such as 1.4.0-3f2a9c1."
+  }
+}
+
+variable "architecture" {
+  type        = string
+  default     = "arm64"
+  description = "Graviton costs a fifth less than x86 for the same work"
+
+  validation {
+    condition     = contains(["arm64", "x86_64"], var.architecture)
+    error_message = "arm64 or x86_64."
+  }
+}
+
 variable "database" {
   type = object({
     instance_class = string
