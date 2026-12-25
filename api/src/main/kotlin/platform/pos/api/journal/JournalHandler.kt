@@ -32,6 +32,9 @@ class JournalEntry(
 interface JournalHandler {
     val kind: String
 
+    /** Whether it is compared with what other tills or the card processor reported. See MerchantLock. */
+    val needsExclusiveLock: Boolean get() = false
+
     /** Throws [UnusableEntry] if the entry makes no sense. Whatever was written by then is undone. */
     fun apply(entry: JournalEntry)
 }

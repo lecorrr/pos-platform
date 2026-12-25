@@ -17,6 +17,7 @@ import platform.pos.api.discrepancies.Discrepancies
 import platform.pos.api.discrepancies.Finding
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.AuditLog
+import platform.pos.api.platform.MerchantLock
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.all
 import platform.pos.api.platform.isTransientDatabaseFailure
@@ -41,6 +42,7 @@ class Journal(
     private val db: JdbcClient,
     private val batches: NamedParameterJdbcOperations,
     private val transactions: MerchantTransactions,
+    private val lock: MerchantLock,
     private val discrepancies: Discrepancies,
     private val audit: AuditLog,
     private val json: JsonMapper,
@@ -56,6 +58,29 @@ class Journal(
 
     fun append(caller: RegisterPrincipal, entries: List<JournalEntryDto>): JournalReceiptDto {
         requireConsecutive(entries)
+        val receipts = parts(entries).map { appendPart(caller, it) }
+        return JournalReceiptDto(receipts.last().lastSeq, receipts.flatMap { it.quarantined })
+    }
+
+    /**
+     * Cuts a batch around every entry that keeps the other tills of the merchant waiting, so they wait for one entry
+     * and not for two hundred. Each part is stored for itself. If a later one fails, the till sends the whole batch
+     * again, and what is stored already is recognised.
+     */
+    private fun parts(entries: List<JournalEntryDto>): List<List<JournalEntryDto>> = buildList {
+        var start = 0
+        entries.forEachIndexed { index, entry ->
+            if (!needsExclusiveLock(entry.kind)) return@forEachIndexed
+            if (start < index) add(entries.subList(start, index))
+            add(listOf(entry))
+            start = index + 1
+        }
+        if (start < entries.size) add(entries.subList(start, entries.size))
+    }
+
+    private fun needsExclusiveLock(kind: String) = handlers[kind]?.needsExclusiveLock == true
+
+    private fun appendPart(caller: RegisterPrincipal, entries: List<JournalEntryDto>): JournalReceiptDto {
         val first = entries.first().seq
         val last = entries.last().seq
         return transactions.write(caller.merchantId) {
@@ -127,6 +152,11 @@ class Journal(
 
     private fun store(till: Till, entries: List<JournalEntry>) {
         if (entries.isEmpty()) return
+        if (entries.any { needsExclusiveLock(it.kind) }) {
+            lock.lockExclusive(till.merchantId)
+        } else {
+            lock.lockShared(till.merchantId)
+        }
         insert(entries)
         entries.forEach { entry -> apply(entry)?.let { problem -> quarantine(entry, problem) } }
         db.sql(
@@ -220,6 +250,7 @@ class Journal(
         val subject = discrepancies.subjectOf(discrepancyId)
         val (registerId, seq) = subject.split('/')
         val till = lockTill(RegisterPrincipal(caller.merchantId, UUID.fromString(registerId)))
+        lock.lockExclusive(caller.merchantId)
 
         val entry = load(till, seq.toLong())
         val problem = apply(entry)

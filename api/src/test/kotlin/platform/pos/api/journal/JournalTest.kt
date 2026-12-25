@@ -116,6 +116,31 @@ class JournalTest : ApiTest() {
     }
 
     @Test
+    fun `a batch is one to the till, however the server divides it around the refunds`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val giftCard = till.entry("GIFT_CARD_SOLD", mapOf("amountCents" to 5000))
+        val sale = till.sale(mug to 2)
+        val batch = arrayOf(
+            giftCard,
+            sale,
+            till.refund(sale, 1 to 1),
+            till.refund(sale, 1 to 1, refundedBefore = 1),
+            till.moveCash(0),
+        )
+
+        val answers = List(2) { till.send(*batch) }
+
+        for (answer in answers) {
+            assertThat(answer["lastSeq"].asLong()).isEqualTo(5)
+            assertThat(answer["quarantined"].values().map { it["seq"].asLong() }).containsExactly(1, 5)
+        }
+        assertThat(count(shop, "refunds")).isEqualTo(2)
+        assertThat(count(shop, "journal_entries")).isEqualTo(5)
+    }
+
+    @Test
     fun `a failed entry leaves nothing behind`() {
         val shop = Shop(http).apply { taxes() }
         val mug = shop.product("Mug", 1000)

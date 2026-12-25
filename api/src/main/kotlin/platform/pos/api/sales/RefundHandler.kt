@@ -17,6 +17,8 @@ class RefundHandler(
 ) : JournalHandler {
     override val kind = "REFUND"
 
+    override val needsExclusiveLock = true
+
     override fun apply(entry: JournalEntry) {
         val refund = reader.read<RefundDto>(entry)
         requireConsistent(refund)

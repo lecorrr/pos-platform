@@ -18,6 +18,10 @@ class MerchantTransactions(manager: PlatformTransactionManager, private val db: 
     private val savepoint =
         TransactionTemplate(manager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_NESTED }
 
+    /**
+     * Each statement in here sees what was committed when it starts. [MerchantLock] needs that: whoever had to wait for
+     * it finds what the one before has done.
+     */
     fun <T> write(merchantId: UUID, work: () -> T): T = writing.returning {
         showOnly(merchantId)
         work()
