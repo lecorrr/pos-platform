@@ -45,6 +45,7 @@ postgresql = { module = "org.postgresql:postgresql" }
 spring-cloud-aws-sqs = { module = "io.awspring.cloud:spring-cloud-aws-starter-sqs" }
 spring-cloud-aws-s3 = { module = "io.awspring.cloud:spring-cloud-aws-starter-s3" }
 aws-s3 = { module = "software.amazon.awssdk:s3" }
+aws-secretsmanager = { module = "software.amazon.awssdk:secretsmanager" }
 aws-url-connection-client = { module = "software.amazon.awssdk:url-connection-client" }
 aws-lambda-core = { module = "com.amazonaws:aws-lambda-java-core", version.ref = "lambdaCore" }
 aws-lambda-events = { module = "com.amazonaws:aws-lambda-java-events", version.ref = "lambdaEvents" }
