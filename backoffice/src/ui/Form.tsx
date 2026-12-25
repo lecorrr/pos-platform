@@ -53,11 +53,13 @@ export type Change = { mutate: (form: FormData) => void; isPending: boolean; err
 type FormProps = {
   change: Change;
   button: string;
+  /** False while something that people choose from is still on its way. */
+  isReady?: boolean;
   children: ReactNode;
 };
 
 /** The browser checks the fields, with the same rules as the contract. The API has the last word. */
-export function Form({ change, button, children }: FormProps) {
+export function Form({ change, button, isReady = true, children }: FormProps) {
   return (
     <form
       onSubmit={(event) => {
@@ -69,7 +71,7 @@ export function Form({ change, button, children }: FormProps) {
       <div role="alert">
         <ErrorMessage error={change.error} />
       </div>
-      <button type="submit" className="main" disabled={change.isPending}>
+      <button type="submit" className="main" disabled={!isReady || change.isPending}>
         {button}
       </button>
     </form>

@@ -82,12 +82,14 @@ function TaskButton({ verb, product, start }: { verb: string; product: Product; 
 
 function ProductDialog({ product, close }: { product?: Product; close: () => void }) {
   // Tax categories belong to the merchant, so any store knows them all.
-  const storeId = useQuery(storesQuery).data?.[0]?.storeId ?? "";
+  const stores = useQuery(storesQuery);
+  const storeId = stores.data?.[0]?.storeId ?? "";
   const taxes = useQuery({
     queryKey: ["taxes", storeId],
     queryFn: () => answer(api.GET("/stores/{storeId}/taxes", { params: { path: { storeId } } })),
     enabled: storeId !== "",
   });
+  const isLoading = stores.isLoading || taxes.isLoading;
   const save = useChange(
     (form: FormData) =>
       answer(
@@ -109,7 +111,7 @@ function ProductDialog({ product, close }: { product?: Product; close: () => voi
   );
   return (
     <Dialog title={product ? product.name : "Add a product"} close={close}>
-      <Form change={save} button="Save">
+      <Form change={save} button="Save" isReady={!isLoading}>
         <Field label="Name" name="name" defaultValue={product?.name} maxLength={200} required />
         {product ? (
           <p className="quiet">
@@ -133,6 +135,7 @@ function ProductDialog({ product, close }: { product?: Product; close: () => voi
         />
         {/* The categories arrive a moment later, and only then can one of them be the chosen one. */}
         <Choice key={taxes.status} label="Tax category" name="taxCategory" defaultValue={product?.taxCategory} required>
+          {isLoading && <option value="">Loading…</option>}
           {taxes.data?.categories.map(({ name }) => (
             <option key={name}>{name}</option>
           ))}

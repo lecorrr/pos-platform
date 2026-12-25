@@ -33,6 +33,11 @@ test("a sale shows what was bought, and has a receipt", async ({ page }) => {
 });
 
 test("a product gets a price and a promotion, and is no longer sold", async ({ page }) => {
+  // On a slow connection the tax categories come last. Whoever is quicker must not end up with an empty choice.
+  await page.route("**/taxes", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
   const name = unique("Teapot");
   await page.getByRole("link", { name: "Products" }).click();
   await page.getByRole("button", { name: "Add a product" }).click();
