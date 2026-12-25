@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Format, warnings as errors, tests.
-./gradlew --quiet check
+# Format, warnings as errors, tests, and whether the tests notice a changed line.
+./gradlew --quiet check pitest
