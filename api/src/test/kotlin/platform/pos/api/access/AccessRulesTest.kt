@@ -82,6 +82,8 @@ class AccessRulesTest : ApiTest() {
 
         "POST /discrepancies/{discrepancyId}/closing" -> mapOf("note" to "Looked at it")
 
+        "POST /settlements" -> mapOf("fileName" to "a.csv", "sizeBytes" to 10)
+
         "POST /members/lookup" -> mapOf("phone" to "+12125550123")
 
         "PUT /redemptions/{redemptionId}" -> mapOf("memberId" to ids["memberId"], "points" to 1)

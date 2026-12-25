@@ -68,11 +68,13 @@ abstract class ApiTest {
                 "POS_PROXIES" to "1",
                 "POS_RECEIPTS_QUEUE" to TestAws.RECEIPTS_QUEUE,
                 "POS_RECEIPTS_ADDRESS" to RECEIPTS_ADDRESS,
+                "POS_SETTLEMENTS_BUCKET" to TestAws.SETTLEMENTS_BUCKET,
                 "management.server.port" to "0",
                 "spring.cloud.aws.endpoint" to TestAws.endpoint,
                 "spring.cloud.aws.region.static" to "us-east-1",
                 "spring.cloud.aws.credentials.access-key" to "test",
                 "spring.cloud.aws.credentials.secret-key" to "test",
+                "spring.cloud.aws.s3.path-style-access-enabled" to "true",
             ).forEach { (name, value) -> registry.add(name) { value } }
         }
     }

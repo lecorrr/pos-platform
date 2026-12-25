@@ -20,6 +20,7 @@ dependencies {
     // Argon2 for Spring Security
     implementation(libs.bouncycastle)
     implementation(libs.spring.cloud.aws.sqs)
+    implementation(libs.spring.cloud.aws.s3)
     runtimeOnly(libs.micrometer.prometheus)
     runtimeOnly(libs.postgresql)
 

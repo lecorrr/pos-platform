@@ -8,6 +8,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder
 import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.sqs.SqsClient
 import java.net.URI
 import java.time.Duration
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** One AWS emulator for all tests of this module. */
 object TestAws {
     const val RECEIPTS_QUEUE = "receipts"
+    const val SETTLEMENTS_BUCKET = "settlements"
 
     private val container =
         GenericContainer("ministackorg/ministack:1.6.4")
@@ -27,9 +29,16 @@ object TestAws {
     val endpoint: String = "http://${container.host}:${container.getMappedPort(4566)}"
 
     val sqs: SqsClient = SqsClient.builder().forTests().build()
+    val s3: S3Client =
+        S3Client
+            .builder()
+            .forTests()
+            .forcePathStyle(true)
+            .build()
 
     init {
         sqs.createQueue { it.queueName(RECEIPTS_QUEUE) }
+        s3.createBucket { it.bucket(SETTLEMENTS_BUCKET) }
     }
 
     fun queueUrl(name: String): String = sqs.getQueueUrl { it.queueName(name) }.queueUrl()

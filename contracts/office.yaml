@@ -21,6 +21,7 @@ tags:
   - name: Customers
   - name: Discrepancies
   - name: Quarantine
+  - name: Settlements
 paths:
   /session:
     post:
@@ -456,6 +457,36 @@ paths:
               schema: { $ref: "#/components/schemas/Discrepancy" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
         "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /settlements:
+    get:
+      tags: [Settlements]
+      operationId: listSettlements
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Settlement files of the card processor, the latest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettlementPage" }
+    post:
+      tags: [Settlements]
+      operationId: startSettlementUpload
+      summary: Get an address to send a settlement file to
+      description: The file goes straight to storage, not through this API. It is read as soon as it is there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettlementUploadRequest" }
+      responses:
+        "201":
+          description: Where and how to send the file, within five minutes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettlementUpload" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
 components:
   securitySchemes:
     session:
@@ -802,3 +833,43 @@ components:
       required: [note]
       properties:
         note: { type: string, minLength: 3, maxLength: 500 }
+    SettlementUploadRequest:
+      type: object
+      required: [fileName, sizeBytes]
+      properties:
+        fileName: { type: string, minLength: 1, maxLength: 100 }
+        sizeBytes: { type: integer, format: int64, minimum: 1, maximum: 10485760 }
+    SettlementUpload:
+      type: object
+      required: [settlementId, method, url, headers]
+      properties:
+        settlementId: { type: string, format: uuid }
+        method: { type: string, example: PUT }
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+    Settlement:
+      type: object
+      required: [settlementId, fileName, state, uploadedAt]
+      properties:
+        settlementId: { type: string, format: uuid }
+        fileName: { type: string }
+        state: { $ref: "#/components/schemas/SettlementState" }
+        uploadedAt: { type: string, format: date-time }
+        rejection: { type: string, description: Why a file was not taken }
+        settledOn: { type: string, format: date }
+        payments: { type: integer, format: int32 }
+        grossCents: { type: integer, format: int64 }
+        feeCents: { type: integer, format: int64 }
+    SettlementState:
+      type: string
+      enum: [WAITING, IMPORTED, REJECTED]
+    SettlementPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Settlement" }
+        next: { type: string }
