@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { answer, api } from "../api/client";
-import type { Product } from "../api/office";
+import type { Product, PromotionKind } from "../api/office";
 import { storesQuery } from "../api/queries";
 import { Confirmation, Dialog } from "../ui/Dialog";
 import { Choice, Field, Form, text, useChange } from "../ui/Form";
 import { Page } from "../ui/Page";
 import { PagedTable } from "../ui/PagedTable";
 import { usePages } from "../ui/pages";
-import { CENTS, formatCents, parseCents } from "../values/money";
+import { CENTS, formatCents, parseCents, parseRate, RATE } from "../values/money";
 
-type Task = { what: "add" } | { what: "change" | "retire"; product: Product };
+type Task = { what: "add" } | { what: "change" | "promote" | "retire"; product: Product };
 
 export function Products() {
   const [typed, setTyped] = useState("");
@@ -57,6 +57,7 @@ export function Products() {
             cell: (product) => (
               <div className="actions">
                 <TaskButton verb="Change" product={product} start={() => setTask({ what: "change", product })} />
+                <TaskButton verb="Promote" product={product} start={() => setTask({ what: "promote", product })} />
                 <TaskButton verb="Stop selling" product={product} start={() => setTask({ what: "retire", product })} />
               </div>
             ),
@@ -65,6 +66,7 @@ export function Products() {
       />
       {task?.what === "add" && <ProductDialog close={close} />}
       {task?.what === "change" && <ProductDialog product={task.product} close={close} />}
+      {task?.what === "promote" && <PromotionDialog product={task.product} close={close} />}
       {task?.what === "retire" && <RetireDialog product={task.product} close={close} />}
     </Page>
   );
@@ -103,7 +105,7 @@ function ProductDialog({ product, close }: { product?: Product; close: () => voi
           },
         }),
       ),
-    { refreshes: [["products"]], done: close },
+    { refreshes: [["products"], ["promotions"]], done: close },
   );
   return (
     <Dialog title={product ? product.name : "Add a product"} close={close}>
@@ -149,10 +151,51 @@ function ProductDialog({ product, close }: { product?: Product; close: () => voi
   );
 }
 
+function PromotionDialog({ product, close }: { product: Product; close: () => void }) {
+  const [kind, setKind] = useState<PromotionKind>("PERCENT_OFF");
+  const start = useChange(
+    (form: FormData) => {
+      const terms =
+        kind === "PERCENT_OFF"
+          ? { rateMillionths: parseRate(text(form, "rate")) }
+          : { groupSize: Number(text(form, "size")), groupPriceCents: parseCents(text(form, "price")) };
+      const body = { productId: product.productId, name: text(form, "name"), kind, ...terms };
+      return answer(api.POST("/promotions", { body }));
+    },
+    { refreshes: [["promotions"]], done: close },
+  );
+  return (
+    <Dialog title={`Promote ${product.name}`} close={close}>
+      <Form change={start} button="Start now">
+        <Field label="Name on the receipt" name="name" maxLength={100} required />
+        <Choice label="Kind" value={kind} onChange={(event) => setKind(event.target.value as PromotionKind)}>
+          <option value="PERCENT_OFF">Percent off</option>
+          <option value="MULTI_BUY">Several for one price</option>
+        </Choice>
+        {kind === "PERCENT_OFF" ? (
+          <Field label="Percent off" name="rate" inputMode="decimal" pattern={RATE} hint="Such as 15%" required />
+        ) : (
+          <>
+            <Field label="How many" name="size" type="number" min={2} max={100} required />
+            <Field
+              label="Price for all of them"
+              name="price"
+              inputMode="decimal"
+              pattern={CENTS}
+              hint={`One costs ${formatCents(product.priceCents)}`}
+              required
+            />
+          </>
+        )}
+      </Form>
+    </Dialog>
+  );
+}
+
 function RetireDialog({ product, close }: { product: Product; close: () => void }) {
   const retire = useChange(
     () => answer(api.DELETE("/products/{productId}", { params: { path: { productId: product.productId } } })),
-    { refreshes: [["products"]], done: close },
+    { refreshes: [["products"], ["promotions"]], done: close },
   );
   return (
     <Confirmation title={`Stop selling ${product.name}?`} close={close} change={retire} button="Stop selling it">

@@ -5,6 +5,7 @@ import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
 import { InvitationPage } from "./pages/InvitationPage";
 import { Products } from "./pages/Products";
+import { Promotions } from "./pages/Promotions";
 import { SignIn } from "./pages/SignIn";
 import { Stores } from "./pages/Stores";
 import { Taxes } from "./pages/Taxes";
@@ -46,6 +47,7 @@ function Office({ user }: { user: CurrentUser }) {
             }
           />
           <Route path="/products" element={<Products />} />
+          <Route path="/promotions" element={<Promotions />} />
           <Route path="/stores" element={<Stores isOwner={isOwner} />} />
           <Route path="/stores/:storeId/taxes" element={<Taxes isOwner={isOwner} />} />
           <Route path="/users" element={<Users me={user} />} />
@@ -81,6 +83,7 @@ function Navigation({ user }: { user: CurrentUser }) {
       <NavLink to="/stores">Stores</NavLink>
       <span className="group">Catalog</span>
       <NavLink to="/products">Products</NavLink>
+      <NavLink to="/promotions">Promotions</NavLink>
       <span className="group">People</span>
       {user.role === "OWNER" && <NavLink to="/users">Users</NavLink>}
       <div className="me">
