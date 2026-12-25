@@ -1,7 +1,11 @@
 package platform.pos.schema
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.postgresql.util.PSQLException
 
 class MigratorTest {
     @Test
@@ -24,5 +28,19 @@ class MigratorTest {
             ).containsExactly("f")
             assertThat(app.column("SELECT tablename FROM pg_tables WHERE tableowner = current_user")).isEmpty()
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "CREATE TABLE notes (note text)",
+            "UPDATE audit_log SET action = 'nothing'",
+            "DELETE FROM audit_log",
+            "INSERT INTO merchants (name) VALUES ('Another')",
+        ],
+    )
+    fun `the application may not`(statement: String) {
+        assertThatThrownBy { TestDatabase.asMerchant(Fixture.new().merchantId) { it.update(statement) } }
+            .isInstanceOfSatisfying(PSQLException::class.java) { assertThat(it.sqlState).isEqualTo("42501") }
     }
 }
