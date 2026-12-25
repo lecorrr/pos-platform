@@ -28,9 +28,7 @@ class RowLevelSecurityTest {
         assertThat(open).containsExactly("enrolment_codes", "invitations", "passwords", "register_tokens")
     }
 
-    private fun tenantTables(): List<String> = TestDatabase.app.connection.use {
-        it.column("SELECT relname FROM pg_class WHERE relrowsecurity AND relkind = 'r' ORDER BY relname")
-    }
+    private fun tenantTables(): List<String> = TestDatabase.app.connection.use { it.column(Fixture.TABLES) }
 
     @ParameterizedTest
     @MethodSource("tenantTables")
@@ -40,7 +38,8 @@ class RowLevelSecurityTest {
                 merchant.merchantId,
             ) { it.column("SELECT DISTINCT merchant_id FROM $table") }
 
-        assertThat(merchants).isSubsetOf(merchant.merchantId.toString())
+        // Exactly: an empty table would prove nothing.
+        assertThat(merchants).containsExactly(merchant.merchantId.toString())
     }
 
     @ParameterizedTest

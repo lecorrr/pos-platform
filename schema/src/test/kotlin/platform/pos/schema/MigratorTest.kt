@@ -2,6 +2,7 @@ package platform.pos.schema
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -17,6 +18,24 @@ class MigratorTest {
         val second = Migrator(owner).migrate(TestDatabase.APP_PASSWORD)
 
         assertThat(second).isEqualTo(first)
+    }
+
+    /** An empty database never shows that old rows do not fit a new rule. */
+    @Test
+    fun `brings a database that is in use up to date`() {
+        val owner = TestDatabase.createEmptyDatabase("one_version_behind")
+        TestDatabase.app // makes the role that the migrations refer to
+        val flyway = Flyway.configure().dataSource(owner)
+        val versions = flyway.load().info().all().map { it.version }
+        flyway.target(versions[versions.size - 2]).load().migrate()
+        val merchant = Fixture.new(owner)
+        val before = merchant.countRows()
+
+        val version = Migrator(owner).migrate(TestDatabase.APP_PASSWORD)
+
+        assertThat(version).isEqualTo("${versions.last()}")
+        assertThat(before.values).allMatch { it > 0 }
+        assertThat(merchant.countRows()).containsAllEntriesOf(before)
     }
 
     @Test

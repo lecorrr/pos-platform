@@ -30,11 +30,12 @@ object TestDatabase {
     }
 
     /** Runs as the application, with the rows of one merchant in sight. */
-    fun <T> asMerchant(merchantId: UUID, work: (Connection) -> T): T = app.connection.use { connection ->
-        connection.autoCommit = false
-        connection.update("SELECT set_config('app.merchant_id', ?, true)", merchantId.toString())
-        work(connection).also { connection.commit() }
-    }
+    fun <T> asMerchant(merchantId: UUID, database: DataSource = app, work: (Connection) -> T): T =
+        database.connection.use { connection ->
+            connection.autoCommit = false
+            connection.update("SELECT set_config('app.merchant_id', ?, true)", merchantId.toString())
+            work(connection).also { connection.commit() }
+        }
 
     fun createEmptyDatabase(name: String): DataSource {
         dataSource(container.databaseName, container.username, container.password).connection.use { superuser ->
