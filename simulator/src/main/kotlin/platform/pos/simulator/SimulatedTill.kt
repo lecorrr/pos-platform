@@ -74,6 +74,11 @@ class SimulatedTill(
     private val clock = TillClock()
     private var customersWithoutNetwork = 0
 
+    /** What was counted at the end of a shift, where it was not what should have been there. */
+    val miscounted = mutableListOf<Miscounted>()
+
+    data class Miscounted(val expectedCents: Long, val countedCents: Long)
+
     var served = 0
         private set
     var lost = 0
@@ -176,8 +181,9 @@ class SimulatedTill(
      * Works through one day after the other, as fast as it can.
      *
      * @param days when customers come, by day
+     * @param mistakes whether the cashier miscounts the drawer now and then
      */
-    suspend fun workThrough(days: List<List<Instant>>) = coroutineScope {
+    suspend fun workThrough(days: List<List<Instant>>, mistakes: Boolean) = coroutineScope {
         var running = Running(this).start()
         for (customers in days) {
             clock.now = customers.first().minusSeconds(600)
@@ -187,7 +193,7 @@ class SimulatedTill(
                 running = running.surviving { serve() }
             }
             clock.now = customers.last().plusSeconds(600)
-            running = running.surviving { closeShift() }
+            running = running.surviving { closeShift(isMistaken = mistakes && random.nextInt(8) == 0) }
         }
         running.handOverTheRest()
     }
@@ -202,7 +208,7 @@ class SimulatedTill(
             running = running.surviving { serve() }
             if (pause.isPositive()) delay(pause * random.nextDouble(until = 2.0))
         }
-        running = running.surviving { closeShift() }
+        running = running.surviving { closeShift(isMistaken = false) }
         running.handOverTheRest()
     }
 
@@ -220,9 +226,11 @@ class SimulatedTill(
         if (till.shift == null) till.openShift(CASHIERS.random(random), 150_00)
     }
 
-    private suspend fun Running.closeShift() {
+    private suspend fun Running.closeShift(isMistaken: Boolean) {
         val shift = till.shift ?: return
-        till.closeShift(shift.cashCents)
+        val counted = shift.cashCents - if (isMistaken) minOf(shift.cashCents, random.nextLong(5_00, 25_00)) else 0
+        till.closeShift(counted)
+        if (counted != shift.cashCents) miscounted += Miscounted(shift.cashCents, counted)
     }
 
     private suspend fun Running.serve() {

@@ -31,6 +31,7 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
     private val liveSeconds by option(help = "To work in the present after that").int().restrictTo(min = 0).default(0)
     private val pauseMillis by option(help = "Between two customers then").int().restrictTo(min = 0).default(0)
     private val troubles by option(help = "Bad networks, loose cables and power cuts").flag()
+    private val mistakes by option(help = "Miscounted drawers and wrong settlement files").flag()
     private val seed by option().long().default(1)
     private val name by option(help = "Added to the names of the stores, for a second run").default("")
 
@@ -47,6 +48,7 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
             liveFor = liveSeconds.seconds,
             pause = pauseMillis.milliseconds,
             troubles = if (troubles) Troubles.MANY else Troubles.NONE,
+            mistakes = mistakes,
             seed = seed,
             runName = name,
         )

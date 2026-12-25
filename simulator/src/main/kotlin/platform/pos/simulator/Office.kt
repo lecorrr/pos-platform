@@ -16,11 +16,14 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import platform.pos.register.letCancellingWin
 import platform.pos.simulator.contract.CredentialsDto
 import platform.pos.simulator.contract.CurrentUserDto
 import platform.pos.simulator.contract.DailySalesDto
+import platform.pos.simulator.contract.DiscrepancyDto
+import platform.pos.simulator.contract.DiscrepancyPageDto
 import platform.pos.simulator.contract.EnrolmentCodeDto
 import platform.pos.simulator.contract.NewPasswordDto
 import platform.pos.simulator.contract.PriceBookChangeDto
@@ -30,10 +33,16 @@ import platform.pos.simulator.contract.ProductPageDto
 import platform.pos.simulator.contract.PromotionRequestDto
 import platform.pos.simulator.contract.RegisterRequestDto
 import platform.pos.simulator.contract.RunningPromotionDto
+import platform.pos.simulator.contract.SettlementDto
+import platform.pos.simulator.contract.SettlementPageDto
+import platform.pos.simulator.contract.SettlementStateDto
+import platform.pos.simulator.contract.SettlementUploadDto
+import platform.pos.simulator.contract.SettlementUploadRequestDto
 import platform.pos.simulator.contract.StoreDto
 import platform.pos.simulator.contract.StoreRequestDto
 import platform.pos.simulator.contract.StoreTaxesDto
 import java.time.LocalDate
+import kotlin.time.Duration.Companion.milliseconds
 
 class OfficeFailed(val status: Int, message: String) : RuntimeException(message)
 
@@ -80,6 +89,42 @@ class Office(private val address: String) : AutoCloseable {
     suspend fun dailySales(from: LocalDate, to: LocalDate): List<DailySalesDto> =
         ask("/reports/daily-sales", "from" to "$from", "to" to "$to").read()
 
+    suspend fun openDiscrepancies(): List<DiscrepancyDto> {
+        val all = mutableListOf<DiscrepancyDto>()
+        var next: String? = null
+        do {
+            val page = ask("/discrepancies", "open" to "true", "limit" to "200", "after" to next)
+                .read<DiscrepancyPageDto>()
+            all += page.items
+            next = page.next
+        } while (next != null)
+        return all
+    }
+
+    /** Sends a settlement file straight to the storage, like a browser, and waits until the server has read it. */
+    suspend fun settle(fileName: String, content: String): SettlementDto {
+        val size = content.encodeToByteArray().size.toLong()
+        val upload = change(HttpMethod.Post, "/settlements", SettlementUploadRequestDto(fileName, size))
+            .read<SettlementUploadDto>()
+        val answer = client.request(upload.url) {
+            method = HttpMethod.parse(upload.method)
+            upload.headers.filterKeys {
+                it.lowercase() !in SET_BY_THE_BODY
+            }.forEach { (name, value) -> header(name, value) }
+            setBody(TextContent(content, ContentType.parse(upload.headers.entry("content-type"))))
+        }
+        check(answer.status.isSuccess()) { "The storage refused $fileName: ${answer.status} ${answer.bodyAsText()}" }
+        repeat(100) {
+            val settlement = ask("/settlements", "limit" to "200").read<SettlementPageDto>().items
+                .firstOrNull { it.settlementId == upload.settlementId }
+            if (settlement != null && settlement.state != SettlementStateDto.WAITING) return settlement
+            delay(200.milliseconds)
+        }
+        error("Nobody has read $fileName after 20 seconds")
+    }
+
+    private fun Map<String, String>.entry(name: String) = entries.first { it.key.equals(name, ignoreCase = true) }.value
+
     private suspend fun ask(path: String, vararg parameters: Pair<String, String?>): HttpResponse =
         client.request("$address$API$path") { parameters.forEach { (name, value) -> parameter(name, value) } }
             .orFail(path)
@@ -103,5 +148,6 @@ class Office(private val address: String) : AutoCloseable {
 
     private companion object {
         const val API = "/api/office/v1"
+        val SET_BY_THE_BODY = setOf("content-type", "content-length")
     }
 }

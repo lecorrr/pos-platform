@@ -9,6 +9,8 @@ import platform.pos.register.contract.SaleDto
 import platform.pos.register.contract.TenderDto
 import platform.pos.register.contract.TenderKindDto
 import platform.pos.simulator.contract.DailySalesDto
+import platform.pos.simulator.contract.DiscrepancyDto
+import platform.pos.simulator.contract.DiscrepancyKindDto
 import java.nio.file.Path
 import java.time.Clock
 
@@ -48,6 +50,13 @@ data class Totals(
                 day.cardCents,
             )
         }
+    }
+}
+
+/** Something that went wrong between people, and that the server should find. */
+data class Mistake(val kind: DiscrepancyKindDto, val expectedCents: Long? = null, val actualCents: Long? = null) {
+    companion object {
+        fun of(found: DiscrepancyDto) = Mistake(found.kind, found.expectedCents, found.actualCents)
     }
 }
 

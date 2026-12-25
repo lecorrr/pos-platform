@@ -8,6 +8,8 @@ import platform.pos.register.HttpPosServer
 import platform.pos.register.Refused
 import platform.pos.register.accessOf
 import platform.pos.register.enrol
+import platform.pos.simulator.contract.DiscrepancyKindDto
+import platform.pos.simulator.contract.SettlementStateDto
 import java.nio.file.Path
 import java.time.DayOfWeek
 import java.time.Instant
@@ -24,6 +26,7 @@ import kotlin.time.TimeSource
  * @property customers per till and day
  * @property liveFor how long they work in the present after that
  * @property pause between two customers in the present, on average
+ * @property mistakes whether people make some, which the server should find
  */
 data class Plan(
     val stores: Int,
@@ -33,6 +36,7 @@ data class Plan(
     val liveFor: Duration = Duration.ZERO,
     val pause: Duration = Duration.ZERO,
     val troubles: Troubles = Troubles.NONE,
+    val mistakes: Boolean = false,
     val seed: Long = 1,
     val runName: String = "",
 )
@@ -55,6 +59,7 @@ class Simulation(
     /** Returns what does not add up. Empty is good. */
     suspend fun run(): List<String> {
         val before = report()
+        val knownDiscrepancies = office.openDiscrepancies().map { it.discrepancyId }.toSet()
         val tills = openStores()
         val town = Town(bank, signUpMembers(tills.first()))
         val crews = tills.map {
@@ -72,8 +77,13 @@ class Simulation(
         // Numbers agree easily when nothing happens.
         check(served > 4 * lost) { "Most customers should get what they want" }
 
+        val mistakes = crews.flatMap { it.miscounted }
+            .map { Mistake(DiscrepancyKindDto.DRAWER_DIFFERS, it.expectedCents, it.countedCents) }
+            .plus(settle())
         val books = Books.of(crews.map { it.directory.resolve("journal") })
+        val found = office.openDiscrepancies().filter { it.discrepancyId !in knownDiscrepancies }.map(Mistake::of)
         say("The books: ${books.totals}")
+        say("${mistakes.size} mistakes were made, ${found.size} were found")
 
         return listOfNotNull(
             difference("The daily report", books.totals, report() - before),
@@ -83,6 +93,7 @@ class Simulation(
                 pointsBy(books, town.members),
                 pointsAtTheServer(crews.first().directory, town.members),
             ),
+            difference("The mistakes", mistakes.groupingBy { it }.eachCount(), found.groupingBy { it }.eachCount()),
         )
     }
 
@@ -128,7 +139,7 @@ class Simulation(
         crews.map { crew ->
             val days = (plan.days downTo 1).map { customersOf(today.minusDays(it.toLong())) }
             launch(Dispatchers.IO) {
-                crew.workThrough(days)
+                crew.workThrough(days, plan.mistakes)
                 if (plan.liveFor.isPositive()) crew.workNow(plan.liveFor, plan.pause)
             }
         }.joinAll()
@@ -149,6 +160,44 @@ class Simulation(
             val hours = (peak + random.nextDouble(-3.0, 3.0) * random.nextDouble()).coerceIn(0.0, 11.5)
             opening.plusMillis((hours * 3_600_000).toLong())
         }.sorted()
+    }
+
+    /** Uploads the files of the card processor. Returns the mistakes in them. */
+    private suspend fun settle(): List<Mistake> {
+        val payouts = bank.payouts(today)
+        val mistakes = mutableListOf<Mistake>()
+        payouts.entries.forEachIndexed { index, (day, payments) ->
+            val lines = payments.toMutableList()
+            if (plan.mistakes) mistakes += spoil(lines, index, payouts.keys.last())
+            val settlement = office.settle("payout-$day.csv", Bank.settlementFile(day, lines))
+            check(settlement.state == SettlementStateDto.IMPORTED) { "$day was refused: ${settlement.rejection}" }
+        }
+        return mistakes
+    }
+
+    /** Changes the file of a day a little, on three different days. */
+    private fun spoil(lines: MutableList<Bank.Payment>, index: Int, lastDay: LocalDate): List<Mistake> {
+        // The first ones of a day in UTC are from the evening before in the store.
+        val payment = lines.last()
+        val day = LocalDate.ofInstant(payment.at, ZoneOffset.UTC)
+        return when {
+            index == 1 && day <= lastDay.minusDays(5) -> {
+                lines -= payment
+                listOf(Mistake(DiscrepancyKindDto.NOT_SETTLED, expectedCents = payment.cents))
+            }
+
+            index == 2 -> {
+                lines[lines.lastIndex] = payment.copy(cents = payment.cents - 1_00)
+                listOf(Mistake(DiscrepancyKindDto.CARD_AMOUNT_DIFFERS, payment.cents, payment.cents - 1_00))
+            }
+
+            index == 3 -> {
+                lines += Bank.Payment("ghost ${plan.runName} $day".replace(Regex(" +"), "-"), 42_00, payment.at)
+                listOf(Mistake(DiscrepancyKindDto.PAID_WITHOUT_SALE, actualCents = 42_00))
+            }
+
+            else -> emptyList()
+        }
     }
 
     private fun pointsBy(books: Books, members: List<Member>): Map<String, Long> {
