@@ -1,0 +1,50 @@
+# Updates come as pull requests once a week and go through the same checks as any change. A release has to be a week old:
+# a poisoned one is usually caught within days.
+version: 2
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      libraries: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /backoffice
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      packages: { update-types: [minor, patch] }
+    ignore:
+      # Its browsers are in an image of the same version, so the two move together and by hand.
+      - dependency-name: "@playwright/test"
+
+  - package-ecosystem: terraform
+    directories: [/infra/account, /infra/jenkins, /infra/platform]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      providers: { patterns: ["*"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directories: [/api, /ci/jenkins, /ci/tools, /local/aws]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # The API and the functions have the same Java, and Lambda decides which one there is.
+      - { dependency-name: eclipse-temurin, update-types: [version-update:semver-major] }
+
+  # In the other Compose files there is nothing for it to do. Their images are built here, get their patches under the
+  # same tag, or belong to something else: Playwright to its package, PostgreSQL to the database in production.
+  - package-ecosystem: docker-compose
+    directory: /monitoring
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }

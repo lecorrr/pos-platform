@@ -4,11 +4,11 @@
 # Gradle has built and tested the jar before, so this only lays it out. Nothing runs here on the platform of the image
 # itself, so any machine can build the one for Graviton, without emulation.
 
-ARG JAVA=eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+# Twice the same image: for the machine that will run it, and for the one that builds. In an ARG it would stand here
+# only once, but Dependabot does not look there.
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS java
 
-FROM ${JAVA} AS java
-
-FROM --platform=$BUILDPLATFORM ${JAVA} AS layers
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS layers
 WORKDIR /work
 COPY api/build/libs/api.jar .
 RUN java -Djarmode=tools -jar api.jar extract --layers --destination layers
