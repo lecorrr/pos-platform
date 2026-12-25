@@ -1,0 +1,4 @@
+# Only what api/Dockerfile copies.
+*
+!api/build/libs/api.jar
+!schema/rds-ca.pem

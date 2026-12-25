@@ -52,7 +52,7 @@ start tflint tflint --chdir=infra --recursive --config="$PWD/infra/.tflint.hcl" 
 start trivy trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml \
   --skip-dirs '**/build,**/.gradle,**/.kotlin,**/node_modules,**/dist,**/test-results,**/.terraform,.local' .
 start scripts shellcheck --external-sources ci/*.sh
-start images hadolint ci/tools/Dockerfile
+start images hadolint api/Dockerfile ci/tools/Dockerfile
 start workflows actionlint .github/workflows/*.yml
 start secrets gitleaks dir --no-banner --redact --config .gitleaks.toml .
 
