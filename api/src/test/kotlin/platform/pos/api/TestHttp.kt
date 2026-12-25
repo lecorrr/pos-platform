@@ -2,6 +2,7 @@ package platform.pos.api
 
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.io.InputStream
 import java.net.CookieManager
 import java.net.CookiePolicy
 import java.net.URI
@@ -53,6 +54,9 @@ class TestHttp(private val baseUrl: String) {
 
         fun send(method: String, path: String, body: Any?): Answer =
             send(client, method, "/api/register/v1$path", body, mapOf("Authorization" to token?.let { "Bearer $it" }))
+
+        /** Sends a body of unknown length. */
+        fun stream(path: String, body: InputStream): Answer = send("POST", path, body)
     }
 
     /** For answers that are no JSON. */
@@ -78,6 +82,7 @@ class TestHttp(private val baseUrl: String) {
             when (body) {
                 null -> HttpRequest.BodyPublishers.noBody()
                 is String -> HttpRequest.BodyPublishers.ofString(body)
+                is InputStream -> HttpRequest.BodyPublishers.ofInputStream { body }
                 else -> HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))
             }
         val response = client.send(request.method(method, content).build(), HttpResponse.BodyHandlers.ofString())

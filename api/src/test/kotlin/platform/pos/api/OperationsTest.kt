@@ -6,6 +6,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.security.core.userdetails.UserDetailsService
 import platform.pos.api.access.SecurityConfig
+import java.io.ByteArrayInputStream
 
 /** What matters to whoever runs the service. */
 class OperationsTest : ApiTest() {
@@ -38,6 +39,18 @@ class OperationsTest : ApiTest() {
     @Test
     fun `Spring has made up no user of its own`(@Autowired users: ObjectProvider<UserDetailsService>) {
         assertThat(users).isEmpty()
+    }
+
+    @Test
+    fun `a body that is too large, or that hides its size, is refused before it is read`() {
+        val till = Shop(http).till()
+
+        val large = till.api.post("/journal", """{"entries":["${"x".repeat(4 * 1024 * 1024)}"]}""")
+        val endless = till.api.stream("/journal", ByteArrayInputStream("{}".toByteArray()))
+
+        assertThat(large.status).isEqualTo(413)
+        assertThat(large.code).isEqualTo("body-too-large")
+        assertThat(endless.status).isEqualTo(413)
     }
 
     @Test
