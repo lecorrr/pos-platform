@@ -28,6 +28,8 @@ import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.access.intercept.AuthorizationFilter
+import org.springframework.security.web.savedrequest.NullRequestCache
+import org.springframework.security.web.savedrequest.RequestCache
 import org.springframework.transaction.TransactionException
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerExceptionResolver
@@ -111,6 +113,13 @@ class SecurityConfig(private val json: JsonMapper) {
         }
         return http.build()
     }
+
+    /**
+     * Spring would keep the request of every stranger in a session, to go on with it after the sign-in. The page does
+     * that itself, and sessions are in the database: whoever likes could fill it, without an account.
+     */
+    @Bean
+    fun requestCache(): RequestCache = NullRequestCache()
 
     /** 64 MiB and three rounds: about a quarter of a second, which nobody notices who signs in once. */
     @Bean

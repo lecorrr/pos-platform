@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import org.yaml.snakeyaml.Yaml
 import platform.pos.api.ApiTest
@@ -177,6 +178,17 @@ class AccessRulesTest : ApiTest() {
         for (path in listOf("/", "/api", "/api/office/v2/users", "/actuator", "/actuator/health", "/error", "/admin")) {
             assertThat(http.send("GET", path).status).describedAs(path).isEqualTo(401)
         }
+    }
+
+    /** Sessions are rows in the database. If strangers got one, anybody could fill it up. */
+    @Test
+    fun `only who signs in has a session`(@Autowired database: JdbcClient) {
+        for (path in listOf("/api/office/v1/sales", "/api/register/v1/state", "/api/nowhere", "/")) {
+            assertThat(http.send("GET", path).status).describedAs(path).isEqualTo(401)
+        }
+
+        val sessionsOfNobody = database.sql("SELECT count(*) FROM spring_session WHERE principal_name IS NULL")
+        assertThat(sessionsOfNobody.query(Int::class.java).single()).isZero()
     }
 
     companion object {

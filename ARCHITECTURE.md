@@ -155,7 +155,7 @@ settlement files, and managers upload them; customers open receipts; Jenkins dep
 | A product name with a script in it, on a receipt | Escaped, and the receipts have a host of their own with a policy that allows no scripts |
 | Guessing the address of a receipt | 130 random bits. They are in no log of ours: requests are logged by route, not by address |
 | Phone numbers in logs | They are only ever in the body of a request. The log has ids |
-| Somebody floods the API | The firewall at CloudFront limits each address. The load balancer has no address on the internet. Whoever begins a request and does not go on is given up after ten seconds |
+| Somebody floods the API | The firewall at CloudFront limits each address. The load balancer has no address on the internet. Whoever begins a request and does not go on is given up after ten seconds. Strangers leave nothing in the database |
 | Somebody breaks into the API | The image has no shell and no tools, a file system that cannot be written to, and no rights beyond an ordinary user. The role of the instance opens one secret, two queues, one bucket and the image. A request that somebody makes the API send does not get its credentials (IMDSv2) |
 | Somebody changes the pipeline | It can only make roles that stay within a limit it cannot touch, and it cannot change its own. Jenkins has no stored keys, and only its machine may take on the pipeline's role |
 | A poisoned package, or one with a known hole | Versions are locked, npm releases wait seven days and run no install scripts, downloaded tools have to match a checksum. The pipeline looks up every library and the image in Trivy's database and stops at a serious hole that has a fix |

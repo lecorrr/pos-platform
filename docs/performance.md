@@ -222,6 +222,14 @@ do nothing before the first one was done.
 `BrokenRequestCustomizer.kt` ends such a connection after the answer. With the same 100 requests on each instance, the
 slowest percent of all others now takes 288 ms.
 
+### Every stranger got a session
+
+Whoever asked for something in the back office without signing in was refused, as it should be. But Spring also kept the
+request in a session, to go on with it after the sign-in, and sessions are in the database. A few minutes of strangers
+left 22,864 of them. So the server needed a free connection only to say no, and without one it said 500.
+
+Now nobody has a session before the sign-in, and refusing somebody who shows none takes no database.
+
 ## What did not help
 
 - **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first
