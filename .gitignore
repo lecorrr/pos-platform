@@ -9,5 +9,7 @@ build/
 *.iml
 .vscode/
 
+.jqwik-database
+
 # Gradle writes it together with the lock files of the modules, and there is nothing in it.
 settings-gradle.lockfile
