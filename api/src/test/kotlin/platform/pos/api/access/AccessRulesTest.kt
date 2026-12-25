@@ -32,6 +32,7 @@ class AccessRulesTest : ApiTest() {
         val ids: Map<String, String>
 
         init {
+            shop.taxes()
             val till = shop.till()
             shop.manager()
             ids = mapOf(
@@ -50,6 +51,8 @@ class AccessRulesTest : ApiTest() {
 
         "POST /stores" ->
             mapOf("name" to "Queens", "address" to "1", "timeZone" to "America/New_York", "cashRounding" to "NONE")
+
+        "PUT /stores/{storeId}/taxes" -> mapOf("categories" to emptyList<Any>())
 
         "POST /registers" -> mapOf("storeId" to ids["storeId"], "name" to "Till ${UUID.randomUUID()}")
 

@@ -1,5 +1,7 @@
 package platform.pos.api.platform
 
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec
 
@@ -17,3 +19,8 @@ inline fun <reified T : Any> StatementSpec.all(): List<T> = query(T::class.java)
 inline fun <reified T : Any> StatementSpec.one(): T = checkNotNull(query(T::class.java).single())
 
 inline fun <reified T : Any> StatementSpec.oneOrNull(): T? = query(T::class.java).optional().orElse(null)
+
+/** Runs a statement once for every row of parameters, in one round trip. */
+fun NamedParameterJdbcOperations.sqlForAll(sql: String, rows: List<Map<String, Any?>>) {
+    if (rows.isNotEmpty()) batchUpdate(sql.trimIndent(), rows.map(::MapSqlParameterSource).toTypedArray())
+}

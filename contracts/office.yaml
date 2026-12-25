@@ -15,6 +15,7 @@ tags:
   - name: Session
   - name: Users
   - name: Stores
+  - name: Catalog
 paths:
   /session:
     post:
@@ -202,6 +203,39 @@ paths:
       responses:
         "204": { description: Its token no longer works }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /stores/{storeId}/taxes:
+    get:
+      tags: [Catalog]
+      operationId: getTaxes
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The tax categories of the store
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreTaxes" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+    put:
+      tags: [Catalog]
+      operationId: setTaxes
+      summary: Replace the rates of a store. For owners
+      parameters:
+        - { name: storeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoreTaxes" }
+      responses:
+        "200":
+          description: What changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PriceBookChange" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
 components:
   securitySchemes:
     session:
@@ -307,3 +341,33 @@ components:
         register: { $ref: "#/components/schemas/RegisterInfo" }
         code: { type: string }
         expiresAt: { type: string, format: date-time }
+    PriceBookChange:
+      type: object
+      required: [version, changed]
+      properties:
+        version: { type: integer, format: int64 }
+        changed: { type: integer, format: int32, description: "How many products, promotions or rates changed" }
+    StoreTaxes:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/TaxCategory" }
+    TaxCategory:
+      type: object
+      required: [name, rates]
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9-]{0,39}$" }
+        rates:
+          type: array
+          maxItems: 10
+          description: One per jurisdiction. None means exempt
+          items: { $ref: "#/components/schemas/TaxRate" }
+    TaxRate:
+      type: object
+      required: [jurisdiction, rateMillionths]
+      properties:
+        jurisdiction: { type: string, minLength: 1, maxLength: 100, example: New York State }
+        rateMillionths: { type: integer, format: int32, minimum: 1, maximum: 300000 }

@@ -19,6 +19,7 @@ class ArchitectureTest {
         val mayUse = mapOf(
             "access" to emptyList(),
             "stores" to listOf("access"),
+            "catalog" to listOf("access"),
         )
         val layers = mayUse.keys.fold(layeredArchitecture().consideringOnlyDependenciesInLayers()) { layers, name ->
             layers.layer(name).definedBy("$api.$name..")

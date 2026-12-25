@@ -32,6 +32,16 @@ class Shop(private val http: TestHttp, zone: String = "America/New_York", cashRo
         return signedIn(invitation["token"].asString(), email)
     }
 
+    /** Sales tax as in New York City: 8.875 percent on most things, nothing on groceries. */
+    fun taxes(vararg rates: Pair<String, Int> = arrayOf("New York State" to 40_000, "New York City" to 48_750)) {
+        val general = rates.map { (name, rate) -> mapOf("jurisdiction" to name, "rateMillionths" to rate) }
+        val categories = listOf(
+            mapOf("name" to "general", "rates" to general),
+            mapOf("name" to "groceries", "rates" to emptyList<Any>()),
+        )
+        check(owner.put("/stores/$storeId/taxes", mapOf("categories" to categories)).status == 200)
+    }
+
     fun till(storeId: String = this.storeId): TestTill {
         val name = "Till ${UUID.randomUUID()}"
         val code = owner.post("/registers", mapOf("storeId" to storeId, "name" to name))["code"].asString()
