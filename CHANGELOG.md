@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.0
+
+Everything was read once more from the beginning, the way somebody reads who has to take it over. This is what turned
+up:
+
+- **Guesses that arrived at the same moment all counted as the first.** Failed sign-ins were counted after the password
+  had been looked at. Now an attempt counts before that, and is taken back if the password was right.
+- **A new password did not always end the old sessions.** That was a second step, and an instance that died in between
+  left them alive. Now it is one step, and a session is tied to the password it began with. Those from before the update
+  go on.
+- **A settlement file from the future is rejected.** The latest day of all files says which payments are missing, so a
+  single one with a wrong year would have ended the search for them.
+- **The list of products could end too early.** Where the next page starts is said with the name of the last product,
+  and after a long one that was more than the contract allows.
+- If the database went away in the middle of a sign-in, half a session could be left, and every request of that browser
+  failed with it. Now half a session is none.
+- An enrolment code is used up in the transaction that issues the token. If that failed, the till was asked to try again
+  with a code that was gone.
+- A receipt with 500 lines and long names in Chinese was too long for its queue, and its page would never have come. Now
+  the queues take messages as long as SQS does.
+- A made-up cursor for the next page is a mistake of the caller, 400, and no longer an error of the server. So is a time
+  in the year 300,000.
+- Two deployments that migrate at the same moment wait for each other. One of them used to stop.
+- An import of 5,000 products takes 1.2 seconds instead of 2.4, and a settlement file with 20,000 findings 1.8 instead
+  of 5.0. Nobody else can change a price during the first, and all tills of the merchant wait during the second.
+- Every check of the schema, and whatever it allows only once, has a test that tries to break it. The newest migration
+  runs against tables that have rows.
+- Two tests that could fail on a busy machine wait for the right thing now.
+- Updates of what the project uses are proposed once a week, when they are at least a week old.
+- [ARCHITECTURE.md](ARCHITECTURE.md) begins with what must never happen. It says when each call to something else gives
+  up, and what each decision costs.
+
+There is no migration. A platform of 0.1.4 that is running can stay, and `make deploy` brings it up to date.
+
 ## 0.1.4
 
 What the first `make stress` on a fast computer brought up. Its rush made 860 sales a second, eight times as many as on
