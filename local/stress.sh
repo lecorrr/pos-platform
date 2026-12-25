@@ -144,8 +144,9 @@ rush() {
   done
   ci/run.sh local tools local/strangers.sh "$logs/rush-hour" > "$logs/strangers" 2> "$logs/strangers.errors" &
   strangers=$!
-  # Everything has to work. How long it may take is another question on such a day.
-  ci/e2e.sh local --timeout 180000 > "$logs/browser.log" 2>&1 &
+  # Everything has to work. How long it may take is another question on such a day. The browser opens a receipt too, and
+  # thousands are before it in the queue.
+  ci/e2e.sh local --timeout 900000 > "$logs/browser.log" 2>&1 &
   browser=$!
   await_chains rush
   wait $browser || held=false
