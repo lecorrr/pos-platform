@@ -13,6 +13,8 @@ import java.util.UUID
 class Entry(val seq: Long, val kind: String, val occurredAt: Instant, val content: Map<String, Any?>) {
     fun with(vararg changes: Pair<String, Any?>) = Entry(seq, kind, occurredAt, content + changes)
 
+    fun without(name: String) = Entry(seq, kind, occurredAt, content - name)
+
     fun at(moment: String) = Entry(seq, kind, Instant.parse(moment), content)
 
     fun json() = mapOf("seq" to seq, "kind" to kind, "occurredAt" to occurredAt.toString(), "content" to content)
@@ -130,3 +132,6 @@ class TestTill(val api: TestHttp.Till, val registerId: String) {
         }
     }
 }
+
+/** What the customer paid, or got back. */
+val Entry.totalCents: Long get() = content["netCents"] as Long + content["taxCents"] as Long

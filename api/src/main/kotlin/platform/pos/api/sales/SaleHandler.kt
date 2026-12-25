@@ -19,6 +19,7 @@ class SaleHandler(
 
     override fun apply(entry: JournalEntry) {
         val sale = reader.read<SaleDto>(entry)
+        requireConsistent(sale)
         val priceBook = priceBooks.excerpt(entry.till.storeId, sale.priceBookVersion, sale.lines.map { it.productId })
         sale.lines.firstOrNull { it.productId !in priceBook.products }?.let {
             throw UnusableEntry("Price book ${sale.priceBookVersion} has no product ${it.productId}")

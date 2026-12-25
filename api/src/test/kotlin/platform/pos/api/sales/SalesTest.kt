@@ -2,8 +2,13 @@ package platform.pos.api.sales
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import platform.pos.api.ApiTest
+import platform.pos.api.Entry
 import platform.pos.api.Shop
+import platform.pos.api.TestTill
+import platform.pos.api.totalCents
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -30,6 +35,39 @@ class SalesTest : ApiTest() {
         assertThat(details["tenders"].single()["card"].asString()).isEqualTo("visa 4242")
         assertThat(details["receiptAddress"].asString())
             .isEqualTo("$RECEIPTS_ADDRESS/${shop.merchantId}/${sale["receiptToken"]}")
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("contradictions")
+    fun `a sale whose own numbers disagree goes into quarantine`(
+        name: String,
+        change: (Entry) -> Entry,
+        reason: String,
+    ) {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val cup = shop.product("Cup", 500)
+        val till = shop.till().loadPrices()
+
+        val answer = till.send(change(till.sale(mug to 1, cup to 2)))
+
+        assertThat(answer["quarantined"].single()["reason"].asString()).describedAs(name).contains(reason)
+        assertThat(shop.owner.get("/sales?from=$today&to=$today")["items"]).isEmpty()
+    }
+
+    @Test
+    fun `cash is rounded to the nickel, and only cash`() {
+        val shop = Shop(http, cashRounding = "NEAREST_NICKEL").apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val cash = till.sale(mug to 1, cash = true)
+        assertThat(cash.totalCents).isEqualTo(1089)
+
+        till.hand(cash.with("cashRoundingCents" to 1, "tenders" to listOf(TestTill.tender(1090, cash = true))))
+        val card = till.sale(mug to 1).with("cashRoundingCents" to 1, "tenders" to listOf(TestTill.tender(1090)))
+
+        assertThat(till.send(card)["quarantined"].single()["reason"].asString()).contains("cash rounding without cash")
+        assertThat(shop.owner.get("/sales/${cash["saleId"]}")["cashRoundingCents"].asLong()).isEqualTo(1)
     }
 
     @Test
@@ -72,5 +110,40 @@ class SalesTest : ApiTest() {
         assertThat(seen.last()).isIn(sales.take(4).map { "${it["saleId"]}" })
         assertThat(shop.owner.get("/sales?from=2026-12-02&to=2026-12-01").status).isEqualTo(400)
         assertThat(shop.owner.get("/sales?from=2024-12-02&to=2026-12-01").status).isEqualTo(400)
+    }
+
+    companion object {
+        @Suppress("UNCHECKED_CAST")
+        private val Entry.lines get() = content["lines"] as List<Map<String, Any?>>
+
+        private fun Entry.withLine(vararg changes: Pair<String, Any?>) =
+            with("lines" to listOf(lines.first() + changes) + lines.drop(1))
+
+        private fun case(name: String, reason: String, change: (Entry) -> Entry) = arrayOf<Any>(name, change, reason)
+
+        @JvmStatic
+        fun contradictions() = listOf(
+            case("line does not add up", "line 1: net") { it.withLine("netCents" to 999) },
+            case("net is not the sum", "net: 2001") { it.with("netCents" to 2001) },
+            case("tax is not the sum", "tax: 0") { it.with("taxCents" to 0) },
+            case("reward is not the sum", "reward: 5") { it.with("rewardCents" to 5) },
+            case("paid too little", "tenders:") { it.with("tenders" to listOf(TestTill.tender(1))) },
+            case("saved without a promotion", "belong together") {
+                it.withLine("promotionCents" to 100, "netCents" to 900)
+            },
+            case("a line twice", "line 1 is there twice") { it.with("lines" to it.lines + it.lines.first()) },
+            case("a product twice", "is there twice") {
+                it.with("lines" to it.lines + (it.lines.first() + ("lineNo" to 3)))
+            },
+            case("card without details", "card details") {
+                it.with("tenders" to listOf(mapOf("kind" to "CARD", "amountCents" to it.totalCents)))
+            },
+            case("no lines", "lines") { it.with("lines" to emptyList<Any>()) },
+            case("a negative amount", "netCents") { it.with("netCents" to -5) },
+            case("a receipt code that can be guessed", "receiptToken") { it.with("receiptToken" to "1") },
+            case("a field is missing", "does not fit SALE") { it.without("saleId") },
+            case("an amount is missing, which is not zero", "does not fit SALE") { it.without("netCents") },
+            case("a field is null", "does not fit SALE") { it.with("saleId" to null) },
+        )
     }
 }
