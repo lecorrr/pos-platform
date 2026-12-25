@@ -1,6 +1,7 @@
 package platform.pos.register
 
 import platform.pos.register.contract.CashRoundingDto
+import platform.pos.register.contract.EnrolmentDto
 import platform.pos.register.contract.JournalEntryDto
 import platform.pos.register.contract.JournalReceiptDto
 import platform.pos.register.contract.PriceBookChangesDto
@@ -82,6 +83,8 @@ class FakeServer : PosServer {
         refusal?.let { throw it }
         return answer().also { if (trouble == Trouble.ANSWER_LOST) throw Unreachable("The answer got lost") }
     }
+
+    override suspend fun enrol(code: String) = call { EnrolmentDto("secret", currentState()) }
 
     private fun lastSeq() = journal.lastOrNull()?.seq ?: state.lastSeq
 

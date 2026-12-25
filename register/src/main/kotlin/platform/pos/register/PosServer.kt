@@ -1,5 +1,6 @@
 package platform.pos.register
 
+import platform.pos.register.contract.EnrolmentDto
 import platform.pos.register.contract.JournalEntryDto
 import platform.pos.register.contract.JournalReceiptDto
 import platform.pos.register.contract.PriceBookChangesDto
@@ -19,6 +20,8 @@ class Refused(val status: Int, val code: String, val detail: String, val expecte
 
 /** What a till asks the server. Every call throws [Unreachable] or [Refused] when it does not work. */
 interface PosServer {
+    suspend fun enrol(code: String): EnrolmentDto
+
     suspend fun state(): RegisterStateDto
 
     suspend fun priceBook(since: Long): PriceBookChangesDto
