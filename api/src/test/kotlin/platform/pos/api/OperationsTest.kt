@@ -22,6 +22,7 @@ import org.springframework.security.core.userdetails.UserDetailsService
 import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.web.filter.ServerHttpObservationFilter
 import platform.pos.api.access.SecurityConfig
+import platform.pos.api.platform.PageCursor
 import java.io.ByteArrayInputStream
 import java.net.Socket
 import java.net.URI
@@ -174,6 +175,21 @@ class OperationsTest : ApiTest() {
             shop.owner.get("/products?search=%00"),
             shop.till().api.post("/members", member),
         )
+
+        assertThat(answers).allSatisfy {
+            assertThat(it.status).isEqualTo(400)
+            assertThat(it.code).isEqualTo("bad-request")
+        }
+    }
+
+    @Test
+    fun `a year that PostgreSQL does not know is a mistake of the caller`() {
+        val shop = Shop(http)
+        val after = PageCursor.of("+300000-01-01T00:00:00Z", UUID.randomUUID())
+        // A year after the second one there is no date in Java either.
+        val sales = listOf("%2B9999999-01-01", "%2B999999999-12-30").map { "/sales?from=$it&to=$it" }
+
+        val answers = (sales + "/shifts?after=$after").map { shop.owner.get(it) }
 
         assertThat(answers).allSatisfy {
             assertThat(it.status).isEqualTo(400)

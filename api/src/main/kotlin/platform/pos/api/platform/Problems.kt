@@ -58,9 +58,9 @@ fun isTransientDatabaseFailure(failure: Exception): Boolean =
     failure is TransientDataAccessException || failure is RecoverableDataAccessException ||
         failure is NonTransientDataAccessResourceException || failure is TransactionException
 
-/** A text with the character NUL, which JSON can hold and PostgreSQL cannot. See [storable]. */
-private fun isUnstorableText(failure: Exception): Boolean =
-    failure is DataAccessException && (failure.mostSpecificCause as? SQLException)?.sqlState == "22021"
+/** NUL in a text, which JSON can hold and PostgreSQL cannot (see [storable]), or a time in the year 300,000. */
+private fun isUnstorable(failure: Exception): Boolean =
+    failure is DataAccessException && (failure.mostSpecificCause as? SQLException)?.sqlState in setOf("22021", "22008")
 
 @RestControllerAdvice
 class ProblemHandler : ResponseEntityExceptionHandler() {
@@ -87,8 +87,8 @@ class ProblemHandler : ResponseEntityExceptionHandler() {
                 .header(HttpHeaders.RETRY_AFTER, "5")
                 .body(problemOf(HttpStatus.SERVICE_UNAVAILABLE, "try-again", "Please try again in a few seconds"))
         }
-        if (isUnstorableText(failure)) {
-            val problem = ApiProblem.badRequest("A text has a character in it that cannot be stored")
+        if (isUnstorable(failure)) {
+            val problem = ApiProblem.badRequest("A character in a text or the year of a date cannot be stored")
             return ResponseEntity.badRequest().body(handle(problem))
         }
         log.error("Request failed", failure)

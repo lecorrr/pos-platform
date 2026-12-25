@@ -22,6 +22,7 @@ import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** Sales as the office looks at them. */
@@ -131,7 +132,7 @@ class SalesController(
 
 /** A year at most, so that no request reads the whole history. */
 fun requirePeriod(from: LocalDate, to: LocalDate) {
-    if (to < from || to > from.plusDays(366)) {
+    if (ChronoUnit.DAYS.between(from, to) !in 0..366) {
         throw ApiProblem.badRequest("to: not before from, and at most 366 days after it")
     }
 }
