@@ -79,6 +79,11 @@ class ConstraintsTest {
             tender(":sale, NULL", "'CASH', 100, 'ref-1234', 'visa', '4242'"),
         ),
         arguments("tenders_amount_is_not_zero", tender(":sale, NULL", "'CASH', 0, NULL, NULL, NULL")),
+        arguments(
+            "shifts_are_counted_when_closed",
+            """INSERT INTO shifts (merchant_id, shift_id, register_id, store_id, opened_at, opened_by, float_cents, closed_at)
+                   VALUES (:merchant, :shift, :register, :store, now(), 'Ann', 0, now())""",
+        ),
     )
 
     @Test
