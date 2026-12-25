@@ -177,6 +177,19 @@ module "office" {
   https                = local.https
 }
 
+module "alarms" {
+  source = "../modules/alarms"
+
+  name          = local.name
+  topic_arns    = [aws_sns_topic.alarms.arn]
+  host          = local.hosts.office
+  https         = local.https
+  is_always_on  = var.working_hours == null
+  load_balancer = module.api.load_balancer.arn_suffix
+  database      = module.database.identifier
+  queues        = { receipts = module.receipts.queue, settlements = module.settlements.queue }
+}
+
 # Alarms go to people through this topic.
 resource "aws_sns_topic" "alarms" {
   name = "${local.name}-alarms"

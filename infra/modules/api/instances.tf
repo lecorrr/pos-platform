@@ -184,10 +184,10 @@ resource "aws_cloudwatch_log_group" "this" {
   retention_in_days = var.log_days
 }
 
-# More than one request in fifty fails. It stops a rollout, and somebody is told.
+# More than one request in fifty fails. It stops a rollout, and somebody is told, see the module alarms.
 resource "aws_cloudwatch_metric_alarm" "errors" {
   alarm_name          = "${var.name}-api-errors"
-  alarm_description   = "More than 2% of the requests fail"
+  alarm_description   = "More than 2% of the requests fail. Runbook: The API answers with errors"
   comparison_operator = "GreaterThanThreshold"
   threshold           = 2
   evaluation_periods  = 3

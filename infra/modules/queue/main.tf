@@ -1,5 +1,5 @@
-# A queue, and a second one for the messages that failed five times. They stay there for two weeks, long enough to mend
-# the cause and put them back.
+# A queue, and a second one for the messages that failed five times. An alarm watches the second one, and the runbook
+# says how to put its messages back.
 
 terraform {
   required_providers {

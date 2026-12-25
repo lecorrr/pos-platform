@@ -180,7 +180,7 @@ pipeline, so whoever may push to `main` may change staging, but not production w
 - **An image with nothing in it but Java, the C library and the API.** In December 2026 the usual base
   image had 19 serious known holes in programs that the API never starts. Without those programs there are
   none, and the image is a fifth smaller. The price: no shell to look around with. Logs, metrics and
-  thread dumps have to do.
+  thread dumps (`docs/runbook.md`) have to do.
 
 ## Adding to it
 
@@ -192,3 +192,5 @@ pipeline, so whoever may push to `main` may change staging, but not production w
   runs PIT, and every mutant in that package has to die.
 - A new kind of discrepancy: the contract, a migration that allows it, and the package that finds it.
 - A new environment: an AWS account and two files in `environments/`.
+- A new alarm: Terraform, with the name of its section in `docs/runbook.md`. A check fails if that section is
+  missing.

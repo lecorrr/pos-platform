@@ -32,7 +32,7 @@ variable "is_protected" {
 
 variable "password_version" {
   type        = number
-  description = "Raise it to change both passwords"
+  description = "Raise it to change both passwords, see the runbook"
 }
 
 variable "working_hours" {

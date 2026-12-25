@@ -43,6 +43,18 @@ terraform_tests() {
   terraform -chdir="$1" test -no-color "${settings[@]}"
 }
 
+# Whoever is woken up by an alarm is sent to a section of the runbook, so it has to be there.
+runbook() {
+  local section missing=0
+  while read -r section; do
+    grep --quiet --line-regexp --fixed-strings "## $section" docs/runbook.md \
+      || { echo "docs/runbook.md has no section \"$section\""; missing=1; }
+  done < <(
+    grep --recursive --no-filename --only-matching --perl-regexp 'Runbook: \K[^"]+' infra/modules
+  )
+  return $missing
+}
+
 for directory in "${modules[@]}" "${configurations[@]}"; do
   start "terraform-$(basename "$directory")" terraform_tests "$directory"
 done
@@ -53,6 +65,7 @@ start trivy trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore
   --skip-dirs '**/build,**/.gradle,**/.kotlin,**/node_modules,**/dist,**/test-results,**/.terraform,.local' .
 start scripts shellcheck --external-sources ci/*.sh
 start images hadolint api/Dockerfile ci/tools/Dockerfile
+start runbook runbook
 start workflows actionlint .github/workflows/*.yml
 start secrets gitleaks dir --no-banner --redact --config .gitleaks.toml .
 

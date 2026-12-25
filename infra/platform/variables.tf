@@ -97,7 +97,7 @@ variable "working_hours" {
 variable "password_version" {
   type        = number
   default     = 1
-  description = "Raise it to give the database new passwords"
+  description = "Raise it to give the database new passwords, see docs/runbook.md"
 }
 
 variable "receipt_days" {
@@ -108,7 +108,7 @@ variable "receipt_days" {
 variable "log_days" {
   type        = number
   default     = 90
-  description = "The log also holds who changed what, and that outlives the database"
+  description = "The log also holds who changed what, see the section on restoring in docs/runbook.md"
 }
 
 variable "emulator" {
