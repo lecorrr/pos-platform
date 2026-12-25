@@ -9,6 +9,9 @@
 #
 # POS_API_IMAGE says what is measured, and POS_JAVA_OPTIONS starts it with other options for Java.
 
+# Numbers with a point, wherever this runs. Where people write a comma, awk would read 2.5 as 2.
+export LC_ALL=C.UTF-8
+
 compose() { docker compose --file local/measure/compose.yaml --progress quiet "$@"; }
 psql() { compose exec --no-TTY database psql --username postgres --dbname pos --quiet --set ON_ERROR_STOP=1 "$@"; }
 

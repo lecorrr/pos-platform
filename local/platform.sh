@@ -16,6 +16,8 @@
 #   end_run            stops what was started for this run, and waits until nothing of it is left
 
 : "${logs:?}"
+# Numbers with a point, wherever this runs. Where people write a comma, awk would read 2.5 as 2.
+export LC_ALL=C.UTF-8
 
 # Every container that is started for this run has it as a label, however many scripts are in between.
 export POS_RUN=${POS_RUN:-$(date +%m%d-%H%M%S)}
