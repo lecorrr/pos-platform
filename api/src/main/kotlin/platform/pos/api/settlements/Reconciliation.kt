@@ -57,24 +57,33 @@ class Reconciliation(private val db: JdbcClient, private val discrepancies: Disc
             """,
             "refs" to processorRefs.toTypedArray(),
         ).all<Difference>()
-        differences.forEach {
-            val known = it.recordedCents != null
-            val finding = Finding(
-                if (known) CARD_AMOUNT_DIFFERS else PAID_WITHOUT_SALE,
-                subject = it.processorRef,
-                detail = if (known) {
-                    "The processor settled another amount for payment ${it.processorRef}"
-                } else {
-                    "No till has reported payment ${it.processorRef}"
-                },
-                storeId = it.storeId,
-                registerId = it.registerId,
-                saleId = it.saleId,
-                expectedCents = it.recordedCents,
-                actualCents = it.settledCents,
-            )
-            discrepancies.report(merchantId, finding)
-        }
+        val (unknown, different) = differences.partition { it.recordedCents == null }
+        discrepancies.report(
+            merchantId,
+            unknown.map {
+                Finding(
+                    PAID_WITHOUT_SALE,
+                    subject = it.processorRef,
+                    detail = "No till has reported payment ${it.processorRef}",
+                    actualCents = it.settledCents,
+                )
+            },
+        )
+        discrepancies.report(
+            merchantId,
+            different.map {
+                Finding(
+                    CARD_AMOUNT_DIFFERS,
+                    subject = it.processorRef,
+                    detail = "The processor settled another amount for payment ${it.processorRef}",
+                    storeId = it.storeId,
+                    registerId = it.registerId,
+                    saleId = it.saleId,
+                    expectedCents = it.recordedCents,
+                    actualCents = it.settledCents,
+                )
+            },
+        )
     }
 
     private data class Missing(
@@ -112,17 +121,19 @@ class Reconciliation(private val db: JdbcClient, private val discrepancies: Disc
             """,
             "refs" to among?.toTypedArray(),
         ).all<Missing>()
-        missing.forEach {
-            val finding = Finding(
-                NOT_SETTLED,
-                subject = it.processorRef,
-                detail = "Payment ${it.processorRef} is in no settlement file so far",
-                storeId = it.storeId,
-                registerId = it.registerId,
-                saleId = it.saleId,
-                expectedCents = it.amountCents,
-            )
-            discrepancies.report(merchantId, finding)
-        }
+        discrepancies.report(
+            merchantId,
+            missing.map {
+                Finding(
+                    NOT_SETTLED,
+                    subject = it.processorRef,
+                    detail = "Payment ${it.processorRef} is in no settlement file so far",
+                    storeId = it.storeId,
+                    registerId = it.registerId,
+                    saleId = it.saleId,
+                    expectedCents = it.amountCents,
+                )
+            },
+        )
     }
 }

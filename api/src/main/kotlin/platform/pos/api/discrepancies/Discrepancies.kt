@@ -1,5 +1,6 @@
 package platform.pos.api.discrepancies
 
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.OfficePrincipal
@@ -15,6 +16,7 @@ import platform.pos.api.platform.all
 import platform.pos.api.platform.one
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
+import platform.pos.api.platform.sqlForAll
 import java.util.UUID
 
 /** Something that does not add up. [subject] says what it is about, and one subject is found once. */
@@ -36,6 +38,7 @@ data class Finding(
 @Service
 class Discrepancies(
     private val db: JdbcClient,
+    private val batches: NamedParameterJdbcOperations,
     private val transactions: MerchantTransactions,
     private val audit: AuditLog,
 ) {
@@ -43,8 +46,9 @@ class Discrepancies(
      * In the transaction of the caller. One that is open already is brought up to date; one that somebody closed stays
      * closed.
      */
-    fun report(merchantId: UUID, finding: Finding) {
-        val sql = """
+    fun report(merchantId: UUID, findings: List<Finding>) {
+        batches.sqlForAll(
+            """
             INSERT INTO discrepancies
                 (merchant_id, kind, subject, detail, store_id, register_id, sale_id, expected_cents, actual_cents)
             VALUES (:merchant, :kind, :subject, :detail, :store, :register, :sale, :expected, :actual)
@@ -52,20 +56,24 @@ class Discrepancies(
                 SET detail = excluded.detail, expected_cents = excluded.expected_cents,
                     actual_cents = excluded.actual_cents
                 WHERE discrepancies.closed_at IS NULL
-        """
-        db.sql(
-            sql,
-            "merchant" to merchantId,
-            "kind" to finding.kind.name,
-            "subject" to finding.subject,
-            "detail" to finding.detail,
-            "store" to finding.storeId,
-            "register" to finding.registerId,
-            "sale" to finding.saleId,
-            "expected" to finding.expectedCents,
-            "actual" to finding.actualCents,
-        ).update()
+            """,
+            findings.map {
+                mapOf(
+                    "merchant" to merchantId,
+                    "kind" to it.kind.name,
+                    "subject" to it.subject,
+                    "detail" to it.detail,
+                    "store" to it.storeId,
+                    "register" to it.registerId,
+                    "sale" to it.saleId,
+                    "expected" to it.expectedCents,
+                    "actual" to it.actualCents,
+                )
+            },
+        )
     }
+
+    fun report(merchantId: UUID, finding: Finding) = report(merchantId, listOf(finding))
 
     /** Closes discrepancies that are none any more, for example because the missing sale arrived. */
     fun resolve(kind: DiscrepancyKindDto, subjects: Collection<String>, note: String) {
