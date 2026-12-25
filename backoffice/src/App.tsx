@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from "react-router";
 import { answer, api } from "./api/client";
 import type { CurrentUser } from "./api/office";
 import { sessionQuery } from "./api/queries";
+import { InvitationPage } from "./pages/InvitationPage";
 import { SignIn } from "./pages/SignIn";
 import { useChange } from "./ui/Form";
 import { Loaded } from "./ui/Loaded";
@@ -11,6 +12,7 @@ import { Page } from "./ui/Page";
 export function App() {
   return (
     <Routes>
+      <Route path="/invitation/:token" element={<InvitationPage />} />
       <Route path="*" element={<SignedIn />} />
     </Routes>
   );
