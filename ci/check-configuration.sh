@@ -13,10 +13,16 @@ mkdir -p "$TF_PLUGIN_CACHE_DIR"
 # Terraform writes beside the configuration, so it works on a copy.
 cp -R infra "$work"
 
+# The modules with tests, and the configurations. The modules are tried with the provider that the platform has.
+modules=()
+for tests in "$work"/infra/modules/*/tests; do
+  modules+=("$(dirname "$tests")")
+  cp infra/platform/.terraform.lock.hcl "$(dirname "$tests")"
+done
 configurations=("$work/infra/account" "$work/infra/platform")
 
 # One after the other, because they share the folder that the provider is downloaded to.
-for directory in "${configurations[@]}"; do
+for directory in "${modules[@]}" "${configurations[@]}"; do
   terraform -chdir="$directory" init -backend=false -input=false -lockfile=readonly > "$work/init.log" 2>&1 \
     || { cat "$work/init.log" >&2; exit 1; }
 done
@@ -31,11 +37,13 @@ start() {
 
 terraform_tests() {
   terraform -chdir="$1" validate -no-color
-  # The tests are about the real settings.
-  terraform -chdir="$1" test -no-color -var-file=environments/prod.tfvars
+  local settings=()
+  # The tests of a configuration are about its real settings.
+  [ ! -f "$1/environments/prod.tfvars" ] || settings=(-var-file=environments/prod.tfvars)
+  terraform -chdir="$1" test -no-color "${settings[@]}"
 }
 
-for directory in "${configurations[@]}"; do
+for directory in "${modules[@]}" "${configurations[@]}"; do
   start "terraform-$(basename "$directory")" terraform_tests "$directory"
 done
 start terraform-format terraform fmt -check -recursive -diff infra

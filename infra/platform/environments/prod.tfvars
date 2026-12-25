@@ -1,6 +1,11 @@
 account     = "333333333333"
 environment = "prod"
 
+# Two of everything that a shop would miss.
+database = { instance_class = "db.t4g.medium", multi_az = true }
+
 # One, although the network has two zones: while it is gone nothing starts and receipts wait, but tills keep selling
 # and hand over their sales afterwards.
 nat_gateways = 1
+
+is_protected = true
