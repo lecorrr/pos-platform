@@ -1,0 +1,30 @@
+plugins {
+    id("pos.spring-service")
+}
+
+dependencies {
+    implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.spring.boot.starter.validation)
+    implementation(libs.spring.boot.starter.jdbc)
+    implementation(libs.jackson.kotlin)
+    implementation(libs.kotlin.reflect)
+    runtimeOnly(libs.postgresql)
+
+    testImplementation(testFixtures(project(":schema")))
+    testImplementation(libs.spring.boot.starter.webmvc.test)
+}
+
+springBoot {
+    buildInfo {
+        // The build time would make every build of the same commit different.
+        excludes = setOf("time")
+    }
+}
+
+tasks.bootJar {
+    archiveFileName = "api.jar"
+}
+
+tasks.jar {
+    enabled = false
+}

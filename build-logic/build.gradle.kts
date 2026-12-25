@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(libs.plugin.kotlin)
+    implementation(libs.plugin.kotlin.spring)
+    implementation(libs.plugin.spring.boot)
     implementation(libs.plugin.spotless)
     implementation(libs.plugin.errorprone)
     implementation(libs.plugin.nullaway)

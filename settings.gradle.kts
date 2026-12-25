@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "pos-platform"
 
-include("pricing", "shared", "schema")
+include("pricing", "shared", "schema", "api")
