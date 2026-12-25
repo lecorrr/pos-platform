@@ -8,6 +8,7 @@ dependencies {
     api(project(":register"))
     implementation(libs.ktor.client.java)
     implementation(libs.clikt)
+    implementation(libs.hdrhistogram)
     runtimeOnly(libs.slf4j.simple)
 }
 

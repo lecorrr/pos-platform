@@ -14,6 +14,8 @@ import com.github.ajalt.clikt.parameters.types.restrictTo
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.deleteRecursively
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 suspend fun main(args: Array<String>) = Simulator().main(args)
 
@@ -26,6 +28,8 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
     private val tills by option(help = "Per store").int().restrictTo(min = 1).default(2)
     private val days by option(help = "Days before today to work through").int().restrictTo(min = 0).default(14)
     private val customers by option(help = "Per till and day").int().restrictTo(min = 0).default(40)
+    private val liveSeconds by option(help = "To work in the present after that").int().restrictTo(min = 0).default(0)
+    private val pauseMillis by option(help = "Between two customers then").int().restrictTo(min = 0).default(0)
     private val troubles by option(help = "Bad networks, loose cables and power cuts").flag()
     private val seed by option().long().default(1)
     private val name by option(help = "Added to the names of the stores, for a second run").default("")
@@ -40,6 +44,8 @@ private class Simulator : SuspendingCliktCommand("pos-simulator") {
             tillsPerStore = tills,
             days = days,
             customers = customers,
+            liveFor = liveSeconds.seconds,
+            pause = pauseMillis.milliseconds,
             troubles = if (troubles) Troubles.MANY else Troubles.NONE,
             seed = seed,
             runName = name,

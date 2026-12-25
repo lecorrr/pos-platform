@@ -1,13 +1,17 @@
 package platform.pos.simulator
 
+import org.HdrHistogram.ConcurrentHistogram
+import java.util.concurrent.atomic.LongAdder
 import kotlin.math.pow
 import kotlin.random.Random
+import kotlin.time.Duration
 
 /** @property pointsBefore what the member had when the simulation started */
 data class Member(val memberId: String, val phone: String, val pointsBefore: Long)
 
 /** What all tills share: the people, their cards and the receipts in their pockets. */
 class Town(val bank: Bank, val members: List<Member>) {
+    val stopwatch = Stopwatch()
     private val receipts = mutableListOf<String>()
 
     /** Some things sell a lot better than others. */
@@ -26,5 +30,22 @@ class Town(val bank: Bank, val members: List<Member>) {
 
     private companion object {
         const val MAX_RECEIPTS = 2_000
+    }
+}
+
+/** How long the server takes to accept what the tills hand over. */
+class Stopwatch {
+    private val microseconds = ConcurrentHistogram(3)
+    private val entries = LongAdder()
+
+    fun record(entries: Int, duration: Duration) {
+        microseconds.recordValue(duration.inWholeMicroseconds)
+        this.entries.add(entries.toLong())
+    }
+
+    override fun toString(): String {
+        val (median, high, most) = listOf(50.0, 99.0, 100.0)
+            .map { "%.1f ms".format(microseconds.getValueAtPercentile(it) / 1000.0) }
+        return "$entries entries in ${microseconds.totalCount} batches: median $median, p99 $high, slowest $most"
     }
 }

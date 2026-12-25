@@ -43,6 +43,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 ktor-client-java = { module = "io.ktor:ktor-client-java", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }
+hdrhistogram = { module = "org.hdrhistogram:HdrHistogram", version = "2.2.2" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version = "1.87" }
 
 flyway-core = { module = "org.flywaydb:flyway-core" }

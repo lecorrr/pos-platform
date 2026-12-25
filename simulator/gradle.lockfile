@@ -47,6 +47,7 @@ net.bytebuddy:byte-buddy:1.18.17=testCompileClasspath,testRuntimeClasspath
 net.java.dev.jna:jna:5.19.1=runtimeClasspath,testRuntimeClasspath
 org.apiguardian:apiguardian-api:1.1.2=testCompileClasspath
 org.assertj:assertj-core:3.27.7=testCompileClasspath,testRuntimeClasspath
+org.hdrhistogram:HdrHistogram:2.2.2=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.jetbrains.kotlin:abi-tools-api:2.3.21=kotlinInternalAbiValidation
 org.jetbrains.kotlin:abi-tools:2.3.21=kotlinInternalAbiValidation
 org.jetbrains.kotlin:kotlin-build-tools-api:2.3.21=kotlinBuildToolsApiClasspath,kotlinCompilerClasspath

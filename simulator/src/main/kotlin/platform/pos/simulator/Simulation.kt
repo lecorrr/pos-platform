@@ -15,18 +15,23 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
  * @property days how many days before today the tills work through, as fast as they can
  * @property customers per till and day
+ * @property liveFor how long they work in the present after that
+ * @property pause between two customers in the present, on average
  */
 data class Plan(
     val stores: Int,
     val tillsPerStore: Int,
     val days: Int,
     val customers: Int,
+    val liveFor: Duration = Duration.ZERO,
+    val pause: Duration = Duration.ZERO,
     val troubles: Troubles = Troubles.NONE,
     val seed: Long = 1,
     val runName: String = "",
@@ -63,6 +68,7 @@ class Simulation(
         val served = crews.sumOf { it.served }
         val lost = crews.sumOf { it.lost }
         say("$served customers served and $lost lost in $duration, ${crews.sumOf { it.powerCuts }} power cuts")
+        say("The server took ${town.stopwatch}")
         // Numbers agree easily when nothing happens.
         check(served > 4 * lost) { "Most customers should get what they want" }
 
@@ -123,6 +129,7 @@ class Simulation(
             val days = (plan.days downTo 1).map { customersOf(today.minusDays(it.toLong())) }
             launch(Dispatchers.IO) {
                 crew.workThrough(days)
+                if (plan.liveFor.isPositive()) crew.workNow(plan.liveFor, plan.pause)
             }
         }.joinAll()
         owner.cancel()

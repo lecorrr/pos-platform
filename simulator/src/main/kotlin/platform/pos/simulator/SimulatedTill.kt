@@ -18,6 +18,7 @@ import platform.pos.register.Unreachable
 import platform.pos.register.accessOf
 import platform.pos.register.contract.CardPaymentDto
 import platform.pos.register.contract.JournalEntryDto
+import platform.pos.register.contract.JournalReceiptDto
 import java.io.IOException
 import java.nio.file.Path
 import java.time.Clock
@@ -28,6 +29,7 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.copyToRecursively
 import kotlin.io.path.deleteRecursively
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
@@ -136,7 +138,10 @@ class SimulatedTill(
 
             override suspend fun priceBook(since: Long) = cross { priceBook(since) }
 
-            override suspend fun append(entries: List<JournalEntryDto>) = cross { append(entries) }
+            override suspend fun append(entries: List<JournalEntryDto>): JournalReceiptDto = cross {
+                val start = TimeSource.Monotonic.markNow()
+                append(entries).also { town.stopwatch.record(entries.size, start.elapsedNow()) }
+            }
 
             override suspend fun saleByReceipt(receiptToken: String) = cross { saleByReceipt(receiptToken) }
 
@@ -184,6 +189,20 @@ class SimulatedTill(
             clock.now = customers.last().plusSeconds(600)
             running = running.surviving { closeShift() }
         }
+        running.handOverTheRest()
+    }
+
+    /** Works in the present until the time is over. */
+    suspend fun workNow(duration: Duration, pause: Duration) = coroutineScope {
+        clock.now = null
+        val end = TimeSource.Monotonic.markNow() + duration
+        var running = Running(this).start()
+        running = running.surviving { openShift() }
+        while (end.hasNotPassedNow()) {
+            running = running.surviving { serve() }
+            if (pause.isPositive()) delay(pause * random.nextDouble(until = 2.0))
+        }
+        running = running.surviving { closeShift() }
         running.handOverTheRest()
     }
 
