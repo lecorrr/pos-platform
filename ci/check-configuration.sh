@@ -13,7 +13,7 @@ mkdir -p "$TF_PLUGIN_CACHE_DIR"
 # Terraform writes beside the configuration, so it works on a copy.
 cp -R infra "$work"
 
-configurations=("$work/infra/account")
+configurations=("$work/infra/account" "$work/infra/platform")
 
 # One after the other, because they share the folder that the provider is downloaded to.
 for directory in "${configurations[@]}"; do
