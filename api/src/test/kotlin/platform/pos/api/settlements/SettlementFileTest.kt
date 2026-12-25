@@ -41,7 +41,7 @@ class SettlementFileTest {
     )
     fun `anything odd refuses the whole file, and says where`(content: String, problem: String) {
         assertThatThrownBy { SettlementFile.parse(content.replace("HEADER", header).replace(';', '\n')) }
-            .isInstanceOf(SettlementFile.Unreadable::class.java)
+            .isInstanceOf(UnusableFile::class.java)
             .hasMessageContaining(problem)
     }
 }

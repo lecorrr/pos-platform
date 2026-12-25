@@ -29,16 +29,18 @@ import java.util.UUID
 data class SettlementProperties(val bucket: String, val queue: String)
 
 /** Where a file lies in the bucket. The import learns from the key alone whose file it is. */
-object SettlementKey {
-    fun of(merchantId: UUID, settlementId: UUID) = "settlements/$merchantId/$settlementId.csv"
+data class SettlementKey(val merchantId: UUID, val settlementId: UUID) {
+    override fun toString() = "settlements/$merchantId/$settlementId.csv"
 
-    fun parse(key: String): Pair<UUID, UUID>? {
-        val (merchant, settlement) = KEY.matchEntire(key)?.destructured ?: return null
-        return UUID.fromString(merchant) to UUID.fromString(settlement)
+    companion object {
+        private const val ID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+        private val PATTERN = Regex("settlements/$ID/$ID\\.csv")
+
+        fun parseOrNull(key: String): SettlementKey? {
+            val (merchantId, settlementId) = PATTERN.matchEntire(key)?.destructured ?: return null
+            return SettlementKey(UUID.fromString(merchantId), UUID.fromString(settlementId))
+        }
     }
-
-    private const val ID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
-    private val KEY = Regex("settlements/$ID/$ID\\.csv")
 }
 
 /** The settlement files of a merchant. */
@@ -71,7 +73,7 @@ class Settlements(
         val upload = presigner.presignPutObject { presign ->
             presign.signatureDuration(Duration.ofMinutes(5)).putObjectRequest {
                 it.bucket(properties.bucket)
-                    .key(SettlementKey.of(caller.merchantId, settlementId))
+                    .key(SettlementKey(caller.merchantId, settlementId).toString())
                     .contentLength(request.sizeBytes)
                     .contentType("text/csv")
             }

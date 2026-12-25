@@ -36,31 +36,26 @@ class SettlementImport(
         // S3 also sends a test message without records when the notification is set up.
         for (record in json.readTree(message).path("Records").values()) {
             val bucket = record.at("/s3/bucket/name").asString()
-            val key = URLDecoder.decode(record.at("/s3/object/key").asString(), Charsets.UTF_8)
-            val ids = SettlementKey.parse(key)
-            if (ids == null) {
-                log.warn("Ignored {}, which is no settlement file", key)
-            } else {
-                import(ids.first, ids.second, bucket, key)
-            }
+            val name = URLDecoder.decode(record.at("/s3/object/key").asString(), Charsets.UTF_8)
+            val key = SettlementKey.parseOrNull(name)
+            if (key == null) log.warn("Ignored {}, which is no settlement file", name) else import(bucket, key)
         }
     }
 
-    private fun import(merchantId: UUID, settlementId: UUID, bucket: String, key: String) {
+    private fun import(bucket: String, key: SettlementKey) {
         // The presigned address allows no more bytes than announced, so this fits into memory.
-        val content = s3.getObjectAsBytes { it.bucket(bucket).key(key) }.asByteArray()
+        val content = s3.getObjectAsBytes { it.bucket(bucket).key("$key") }.asByteArray()
         val hash = MessageDigest.getInstance("SHA-256").digest(content)
-        val file = try {
-            SettlementFile.parse(String(content))
-        } catch (unreadable: SettlementFile.Unreadable) {
-            transactions.write(merchantId) { reject(settlementId, unreadable.message.orEmpty()) }
-            return
-        }
-        transactions.write(merchantId) {
-            if (!isWaiting(settlementId)) return@write
-            lock.lockExclusive(merchantId)
-            val problem = whatContradicts(file, hash)
-            if (problem == null) store(merchantId, settlementId, file, hash) else reject(settlementId, problem)
+        try {
+            val file = SettlementFile.parse(String(content))
+            transactions.write(key.merchantId) {
+                if (!isWaiting(key.settlementId)) return@write
+                lock.lockExclusive(key.merchantId)
+                requireNew(file, hash)
+                store(key, file, hash)
+            }
+        } catch (unusable: UnusableFile) {
+            transactions.write(key.merchantId) { reject(key.settlementId, unusable.message) }
         }
     }
 
@@ -70,12 +65,13 @@ class SettlementImport(
         "settlement" to settlementId,
     ).oneOrNull<Boolean>() ?: false
 
-    private fun whatContradicts(file: SettlementFile, hash: ByteArray): String? {
+    /** No payment is paid out twice. If this file says so, one of the two is wrong, and a person has to say which. */
+    private fun requireNew(file: SettlementFile, hash: ByteArray) {
         val sameFile = db.sql(
             "SELECT file_name FROM settlements WHERE state = 'IMPORTED' AND content_hash = :hash",
             "hash" to hash,
         ).oneOrNull<String>()
-        if (sameFile != null) return "This file was imported before, as $sameFile"
+        if (sameFile != null) throw UnusableFile("This file was imported before, as $sameFile")
 
         val settledBefore = db.sql(
             """
@@ -84,11 +80,12 @@ class SettlementImport(
             """,
             "refs" to file.payments.map { it.processorRef }.toTypedArray(),
         ).all<String>()
-        if (settledBefore.isEmpty()) return null
-        return "Paid out in another file already: ${settledBefore.joinToString()}"
+        if (settledBefore.isNotEmpty()) {
+            throw UnusableFile("Paid out in another file already: ${settledBefore.joinToString()}")
+        }
     }
 
-    private fun store(merchantId: UUID, settlementId: UUID, file: SettlementFile, hash: ByteArray) {
+    private fun store(key: SettlementKey, file: SettlementFile, hash: ByteArray) {
         val refs = file.payments.map { it.processorRef }
         db.sql(
             """
@@ -96,8 +93,8 @@ class SettlementImport(
             SELECT :merchant, :settlement, processor_ref, amount, fee
             FROM unnest(:refs::text[], :amounts::bigint[], :fees::bigint[]) AS file(processor_ref, amount, fee)
             """,
-            "merchant" to merchantId,
-            "settlement" to settlementId,
+            "merchant" to key.merchantId,
+            "settlement" to key.settlementId,
             "refs" to refs.toTypedArray(),
             "amounts" to file.payments.map { it.amountCents }.toTypedArray(),
             "fees" to file.payments.map { it.feeCents }.toTypedArray(),
@@ -113,9 +110,9 @@ class SettlementImport(
             "payments" to refs.size,
             "gross" to file.payments.sumOf { it.amountCents },
             "fee" to file.payments.sumOf { it.feeCents },
-            "settlement" to settlementId,
+            "settlement" to key.settlementId,
         ).update()
-        reconciliation.settled(merchantId, refs)
+        reconciliation.settled(key.merchantId, refs)
     }
 
     private fun reject(settlementId: UUID, reason: String) {
