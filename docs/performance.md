@@ -50,24 +50,39 @@ table of their own. Until then there is nothing to keep in step.
 
 `make stress` asks for more than the platform can do, and then looks whether it has kept its promises: no sale is lost
 or counted twice, nobody gets in who may not, and whoever cannot be served now is asked to come back. This is from
-24 December 2026, on the machine from above. The tills, the strangers and a browser were on it too, so both instances
-of the API together had 1.3 of the four processors in the rush.
+25 December 2026, on a desktop with 24 processors and Ubuntu 26.04. The tills, the strangers and a browser were on it
+too.
 
 | | The rush | A busy day |
 |---|---:|---:|
 | Tills | 96, as fast as they can | 24, with a customer a second |
-| Customers, in five minutes | 31,377 | 7,038 |
-| Power cuts at a till | 627 | none |
-| Handing over sales, median | 3 s | 25 ms |
-| Handing over sales, 99 % | 9 to 19 s | 0.16 s |
-| Requests from outside that were asked to come back later | 7 of 342 | none of 1,133 |
-| Strangers who tried to get in | 55,458, all refused | none |
-| The oldest receipt had waited for | 40 s | 1 s |
-| Memory of an instance, at most | 668 of 768 MB | 676 of 768 MB |
+| Time | 98 seconds | 5 minutes |
+| Customers | 84,585 | 7,085 |
+| Power cuts at a till | 1,660 | none |
+| Requests from outside that were asked to come back later | none of 246 | none of 1,156 |
+| The slowest of them | 1.5 s | 0.3 s |
+| Strangers who tried to get in | 23,122, all refused | none |
 
-Afterwards the books of all twelve chains agreed with those of the server, every sale was there once, and each of the
-38,513 sales and refunds had its receipt. Nobody at a till noticed the three seconds, because it writes a sale down
-before it talks to the server.
+On the busy day a till had handed over a sale after 10 ms (median), and after 75 ms at the slowest percent. An instance
+took 696 of its 768 MB of memory at most.
+
+On the machine from above, with 4 processors, the same rush took five minutes for 31,377 customers, because both
+instances of the API together only got 1.3 of them. A till had to wait for 3 seconds (median), at the slowest percent
+for 9 to 19, and 7 of 342 requests from outside were asked to come back later. Nobody at a till noticed, because it
+writes a sale down before it talks to the server.
+
+Afterwards the books of all twelve chains agreed with those of the server, on both machines, and every sale was there
+once.
+
+### The receipts take longest
+
+On the desktop 860 sales a second came in, and about 150 pages of receipts a second were made. Five minutes after the
+last customer almost a quarter of them was still missing. When the busy day was over, all 91,775 were there.
+
+It is the emulator that is slow here. It does all its work in one thread, and for every ten messages it goes through its
+whole queue. On the smaller machine that took a seventh of its time with up to 6,000 receipts waiting, and half of it
+with 30,000. SQS does not get slower when its queue gets longer. On AWS the function would set the pace: up to five run
+at a time, and each writes its ten pages one after the other. Nobody has measured there how many that makes.
 
 ## What made it faster
 

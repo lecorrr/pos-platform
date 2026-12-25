@@ -2,21 +2,23 @@
 
 `make drills` breaks the running platform in six ways while four tills sell. A till counts as fine if it gets rid of
 everything it sold, and at the end the chain compares its own books with those of the server: every sale has to be
-there, once. The numbers below are from one run on 24 December 2026, on the local platform: the real API, database,
-queues and functions, with AWS on an emulator. They are not from AWS.
+there, once. The numbers below are from one run on 25 December 2026, on a desktop with 24 processors and with 92,000
+sales already in the books. It was the local platform: the real API, database, queues and functions, with AWS on an
+emulator. They are not from AWS.
 
 | Drill | What the shops notice | What brings it back | Time |
 |---|---|---|---|
-| An instance dies | Nothing. Every other request fails until it is back, and the tills try again | Nothing to do: it starts again | 8 s |
+| An instance dies | Nothing. Every other request fails until it is back, and the tills try again | Nothing to do: it starts again | 6 s |
 | The database freezes for 45 seconds | Points cannot be spent, and what another till sold cannot be returned. Everything else goes on | Nothing to do: the tills come back later and later, and hand over everything | at once when it answers again |
-| The receipts function may not write any more | A customer who opens the receipt sees "not there yet" | Somebody mends the cause and puts the messages back into the queue | all 233 pages were there after 4 s |
-| A new release, and back to the one before | Nothing | Nothing to do | under 2 min each way |
-| The database is lost, and restored from a backup | Nothing. The office misses the last entries for a moment | The restore and one command. The tills notice what the server has forgotten and hand it over again | 6 s, for a small database |
-| Both passwords of the database change | Nothing | Nothing to do: the instances are replaced | under 3 min |
+| The receipts function may not write any more | A customer who opens the receipt sees "not there yet" | Somebody mends the cause and puts the messages back into the queue | all 235 pages were there after 2 s |
+| A new release, and back to the one before | Nothing | Nothing to do | about a minute each way |
+| The database is lost, and restored from a backup | Nothing. The office misses the last entries for a moment | The restore and one command. The tills notice what the server has forgotten and hand it over again | 8 s, with 98,000 entries |
+| Both passwords of the database change | Nothing | Nothing to do: the instances are replaced | 2 min 13 s |
 
-![The dashboard during the run. While the database is frozen, about a tenth of the tills' requests fail and the slowest answers take five seconds. For the rest of the quarter of an hour nothing stands out, although every instance is replaced several times](images/dashboard.png)
+![The dashboard during another run, on a machine with 4 processors. While the database is frozen, about a tenth of the tills' requests fail and the slowest answers take five seconds. For the rest of the quarter of an hour nothing stands out, although every instance is replaced several times](images/dashboard.png)
 
-The peak at 00:55 is the frozen database, and each grey mark is an instance that has started.
+The picture is from another run, on a machine with 4 processors. The peak at 00:55 is the frozen database, and each grey
+mark is an instance that has started.
 
 In the output, "left" are customers who went away without buying: their card was declined, or they wanted to spend
 points or return something while the server could not be reached. "Requests from outside" ask the API four times a
@@ -26,56 +28,56 @@ second whether it is well, and never try again.
 <summary>Output of the run</summary>
 
 ```
-00:53:38  A chain of stores signs up
+02:34:54  A chain of stores signs up
 
 == instance
-00:53:50  Four tills are selling
-00:53:58  The kernel kills the application on one of two instances, as it does when memory runs out
-00:54:06  It has started again
-00:54:32  Customers: 376 served, 9 left. Requests from outside: 12 of 169 failed, within 6 s. The books: every sale is there, once
+02:35:02  Four tills are selling
+02:35:10  The kernel kills the application on one of two instances, as it does when memory runs out
+02:35:16  It has started again
+02:35:43  Customers: 382 served, 7 left. Requests from outside: 7 of 158 failed, within 2 s. The books: every sale is there, once
 
 == database
-00:54:35  Four tills are selling
-00:54:43  The database freezes
-00:55:28  It answers again, after 45 seconds
-00:55:56  Customers: 479 served, 22 left. Requests from outside: 10 of 156 failed, within 37 s. The books: every sale is there, once
+02:35:45  Four tills are selling
+02:35:53  The database freezes
+02:36:38  It answers again, after 45 seconds
+02:37:06  Customers: 482 served, 22 left. Requests from outside: 11 of 155 failed, within 39 s. The books: every sale is there, once
 
 == receipts
-00:56:01  The function may not write its pages any more
-00:56:03  Four tills are selling
-00:57:42  233 messages were given up after five attempts, and 0 pages are there
-00:57:49  The cause is mended, and the messages go back into the queue
-00:57:53  All 233 pages are there
-00:57:53  Customers: 233 served, 1 left. Requests from outside: none of 436 failed. The books: every sale is there, once
+02:37:09  The function may not write its pages any more
+02:37:11  Four tills are selling
+02:38:32  235 messages were given up after five attempts, and 0 pages are there
+02:38:38  The cause is mended, and the messages go back into the queue
+02:38:40  All 235 pages are there
+02:38:40  Customers: 235 served, 1 left. Requests from outside: none of 351 failed. The books: every sale is there, once
 
 == release
-00:58:18  Four tills are selling
-00:58:18  Deploying the new release drill-005753
-00:59:39  drill-005753 is running. Now back to local-1224-004847
-01:01:09  local-1224-004847 is running
-01:03:00  Customers: 2727 served, 28 left. Requests from outside: 1 of 1097 failed, within 0 s. The books: every sale is there, once
+02:38:59  Four tills are selling
+02:38:59  Deploying the new release drill-023840
+02:39:53  drill-023840 is running. Now back to local-1225-021625
+02:41:00  local-1225-021625 is running
+02:43:41  Customers: 2731 served, 28 left. Requests from outside: none of 1111 failed. The books: every sale is there, once
 
 == restore
-01:03:02  Four tills are selling
-01:03:15  A backup with 3965 journal entries
-01:03:30  The database is lost with 4106 entries
-01:03:31  The backup is restored with 3962 entries
-01:03:36  The operator has made it fit for use. The tills hand over again what it has forgotten
-01:04:35  Customers: 889 served, 8 left. Requests from outside: 1 of 352 failed, within 0 s. The books: every sale is there, once
+02:43:43  Four tills are selling
+02:43:58  A backup with 98224 journal entries
+02:44:13  The database is lost with 98372 entries
+02:44:18  The backup is restored with 98195 entries
+02:44:21  The operator has made it fit for use. The tills hand over again what it has forgotten
+02:45:14  Customers: 885 served, 11 left. Requests from outside: 2 of 352 failed, within 0 s. The books: every sale is there, once
 
 == passwords
-01:04:38  Four tills are selling
-01:04:38  Deploying local-1224-004847 with new passwords
-01:07:22  The old password is refused, the new one works
-01:08:00  Customers: 1969 served, 22 left. Requests from outside: none of 764 failed. The books: every sale is there, once
+02:45:17  Four tills are selling
+02:45:17  Deploying local-1225-021625 with new passwords
+02:47:30  The old password is refused, the new one works
+02:48:38  Customers: 1979 served, 22 left. Requests from outside: none of 764 failed. The books: every sale is there, once
 
 Drill     | Customers               | Requests from outside             | The books
-instance  | 376 served, 9 left      | 12 of 169 failed, within 6 s      | every sale is there, once
-database  | 479 served, 22 left     | 10 of 156 failed, within 37 s     | every sale is there, once
-receipts  | 233 served, 1 left      | none of 436 failed                | every sale is there, once
-release   | 2727 served, 28 left    | 1 of 1097 failed, within 0 s      | every sale is there, once
-restore   | 889 served, 8 left      | 1 of 352 failed, within 0 s       | every sale is there, once
-passwords | 1969 served, 22 left    | none of 764 failed                | every sale is there, once
+instance  | 382 served, 7 left      | 7 of 158 failed, within 2 s       | every sale is there, once
+database  | 482 served, 22 left     | 11 of 155 failed, within 39 s     | every sale is there, once
+receipts  | 235 served, 1 left      | none of 351 failed                | every sale is there, once
+release   | 2731 served, 28 left    | none of 1111 failed               | every sale is there, once
+restore   | 885 served, 11 left     | 2 of 352 failed, within 0 s       | every sale is there, once
+passwords | 1979 served, 22 left    | none of 764 failed                | every sale is there, once
 ```
 
 </details>
@@ -109,8 +111,8 @@ of the API that they were sent to (`RequestMetrics.kt`).
 - The load balancer of AWS stops sending to a dead instance after 30 seconds. The emulator goes on with it, so an
   instance that never came back would cost every second request for ever here.
 - An upload that disturbs nobody. The emulator does all its work in one thread, and while it takes in the image of a new
-  release, its front door does not answer for up to eight seconds. The one request that fails during "release" is from
-  that moment, before the deploy has begun. On AWS the registry has nothing to do with the load balancer.
+  release, its front door does not answer for up to eight seconds. On a slower machine, one request fails during
+  "release" at that moment, before the deploy has begun. On AWS the registry has nothing to do with the load balancer.
 - A database that moves to its other zone. Freezing it is the nearest thing that Docker can do.
 - A restore of RDS, which takes half an hour and not a second. The steps are in the
   [runbook](runbook.md#restoring-the-database).
