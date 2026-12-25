@@ -123,3 +123,22 @@ second from the start:
 So a new instance now gets its share of the requests little by little (`slow_start` of the load balancer), and a
 rollout keeps the old ones for a minute and a half. `make load` warms up for as long before it measures. In production
 an instance has fewer requests, so it takes longer to get there, but it is not so busy either.
+
+### Memory and its collector
+
+With 640 MB the kernel killed the API under load. Java had taken too much of it for its heap, and needs almost
+300 MB besides: classes, compiled code, threads. Now the heap gets half of what there is, and there is a little more:
+768 MB on the local platform, and all of the machine on AWS.
+
+The three collectors of Java, on the same release and the same load:
+
+| | 80 sales a second: median / 99 %, ms | 130 a second | Longest pause, ms |
+|---|---:|---:|---:|
+| Serial | 40 / 177 | 112 / 258 | 270 |
+| G1 | 46 / 137 | 133 / 319 | 49 |
+| Parallel | 51 / 175 | 140 / 328 | 352 |
+
+At its limit Serial gets a little more done, but an instance should not work there. Below it G1 has the best slowest
+percent, and by far the shortest pauses. Java would take G1 here anyway, but on a machine with less than 1,800 MB it
+takes Serial without a word. That is why the image names it, and to try another one you have to take it out of
+`api/Dockerfile` first.

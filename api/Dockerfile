@@ -35,4 +35,6 @@ USER 10001:10001
 EXPOSE 8080 8081
 # Half for the heap. Classes, compiled code and threads want almost 300 MB on top of it, however small the heap is.
 # Out of memory, the JVM ends and gets a new start. Half alive it would only take requests and fail them.
-ENTRYPOINT ["/opt/java/bin/java", "-XX:MaxRAMPercentage=50", "-XX:+ExitOnOutOfMemoryError", "-jar", "/opt/pos/api.jar"]
+# G1 had by far the shortest pauses of the three, see docs/performance.md. On a small machine Java takes another one.
+ENTRYPOINT ["/opt/java/bin/java", "-XX:MaxRAMPercentage=50", "-XX:+ExitOnOutOfMemoryError", "-XX:+UseG1GC", \
+  "-jar", "/opt/pos/api.jar"]
