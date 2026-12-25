@@ -108,6 +108,9 @@ of the API that they were sent to (`RequestMetrics.kt`).
 
 - The load balancer of AWS stops sending to a dead instance after 30 seconds. The emulator goes on with it, so an
   instance that never came back would cost every second request for ever here.
+- An upload that disturbs nobody. The emulator does all its work in one thread, and while it takes in the image of a new
+  release, its front door does not answer for up to eight seconds. The one request that fails during "release" is from
+  that moment, before the deploy has begun. On AWS the registry has nothing to do with the load balancer.
 - A database that moves to its other zone. Freezing it is the nearest thing that Docker can do.
 - A restore of RDS, which takes half an hour and not a second. The steps are in the
   [runbook](runbook.md#restoring-the-database).

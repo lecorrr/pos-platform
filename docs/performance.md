@@ -46,6 +46,29 @@ Of the large merchant, through the API, in milliseconds:
 A year adds up more than a million lines each time. Somebody with ten times as much will want sums per day in a
 table of their own. Until then there is nothing to keep in step.
 
+## A much worse day
+
+`make stress` asks for more than the platform can do, and then looks whether it has kept its promises: no sale is lost
+or counted twice, nobody gets in who may not, and whoever cannot be served now is asked to come back. This is from
+24 December 2026, on the machine from above. The tills, the strangers and a browser were on it too, so both instances
+of the API together had 1.3 of the four processors in the rush.
+
+| | The rush | A busy day |
+|---|---:|---:|
+| Tills | 96, as fast as they can | 24, with a customer a second |
+| Customers, in five minutes | 31,377 | 7,038 |
+| Power cuts at a till | 627 | none |
+| Handing over sales, median | 3 s | 25 ms |
+| Handing over sales, 99 % | 9 to 19 s | 0.16 s |
+| Requests from outside that were asked to come back later | 7 of 342 | none of 1,133 |
+| Strangers who tried to get in | 55,458, all refused | none |
+| The oldest receipt had waited for | 40 s | 1 s |
+| Memory of an instance, at most | 668 of 768 MB | 676 of 768 MB |
+
+Afterwards the books of all twelve chains agreed with those of the server, every sale was there once, and each of the
+38,513 sales and refunds had its receipt. Nobody at a till noticed the three seconds, because it writes a sale down
+before it talks to the server.
+
 ## What made it faster
 
 In the order in which it was found. The numbers in each part are from that moment, so compare them with each other
