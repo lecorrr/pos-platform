@@ -1,6 +1,7 @@
 package platform.pos.api.catalog
 
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import platform.pos.api.access.OfficePrincipal
@@ -23,12 +24,14 @@ import platform.pos.api.platform.all
 import platform.pos.api.platform.one
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
+import platform.pos.api.platform.sqlForAll
 import java.util.UUID
 
 /** Products, promotions and taxes as the office sees and changes them. Each change is one new version for all tills. */
 @Service
 class Catalog(
     private val db: JdbcClient,
+    private val batches: NamedParameterJdbcOperations,
     private val transactions: MerchantTransactions,
     private val audit: AuditLog,
 ) {
@@ -69,7 +72,7 @@ class Catalog(
             ).all<ProductDto>().associateBy { it.sku }
             val changed = products.filter { !it.isSameAs(current[it.sku]) }
             endProducts(changed.mapNotNull { current[it.sku]?.productId }, version)
-            changed.forEach { insert(caller, it, current[it.sku]?.productId ?: UUID.randomUUID(), version) }
+            insert(caller, changed.associateBy { current[it.sku]?.productId ?: UUID.randomUUID() }, version)
             changed.size
         }
     }
@@ -78,22 +81,25 @@ class Catalog(
         product != null && name == product.name && barcode == product.barcode &&
             taxCategory == product.taxCategory && priceCents == product.priceCents
 
-    private fun insert(caller: OfficePrincipal, product: ProductInputDto, productId: UUID, version: Long) {
-        val sql = """
+    private fun insert(caller: OfficePrincipal, productsById: Map<UUID, ProductInputDto>, version: Long) {
+        batches.sqlForAll(
+            """
             INSERT INTO products (merchant_id, product_id, versions, sku, barcode, name, tax_category, price_cents)
             VALUES (:merchant, :product, int8range(:version, NULL), :sku, :barcode, :name, :category, :price)
-        """
-        db.sql(
-            sql,
-            "merchant" to caller.merchantId,
-            "product" to productId,
-            "version" to version,
-            "sku" to product.sku,
-            "barcode" to product.barcode,
-            "name" to product.name,
-            "category" to product.taxCategory,
-            "price" to product.priceCents,
-        ).update()
+            """,
+            productsById.map { (productId, product) ->
+                mapOf(
+                    "merchant" to caller.merchantId,
+                    "product" to productId,
+                    "version" to version,
+                    "sku" to product.sku,
+                    "barcode" to product.barcode,
+                    "name" to product.name,
+                    "category" to product.taxCategory,
+                    "price" to product.priceCents,
+                )
+            },
+        )
     }
 
     fun retireProduct(caller: OfficePrincipal, productId: UUID): PriceBookChangeDto =
