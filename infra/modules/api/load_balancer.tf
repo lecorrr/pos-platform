@@ -42,6 +42,10 @@ resource "aws_lb" "this" {
   subnets            = var.subnet_ids
   security_groups    = [aws_security_group.load_balancer.id]
 
+  # Whoever sends the next request has to let go of a connection first. Otherwise a request gets lost in one that is
+  # just being closed. CloudFront does after 60 seconds, and the API only after 75, see keep-alive-timeout.
+  idle_timeout = 65
+
   # The API trusts the last addresses in X-Forwarded-For, see ClientNetwork.
   xff_header_processing_mode = "append"
   drop_invalid_header_fields = true

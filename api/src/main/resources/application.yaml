@@ -60,6 +60,9 @@ server:
     # The longest pause in the middle of a request. Whoever stops there keeps one of the 200 threads for so long. With
     # the minute that Tomcat gives them, a few hundred tills that lose their connection at once silence an instance.
     connection-timeout: 10s
+    # Longer than the load balancer keeps a connection that nobody uses, see infra/modules/api. Otherwise it sends a
+    # request into one that is just being closed, and answers it with 502 itself.
+    keep-alive-timeout: 75s
   compression:
     enabled: true
     mime-types: application/json

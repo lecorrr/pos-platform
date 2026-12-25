@@ -47,6 +47,11 @@ run "on_aws" {
   }
 
   assert {
+    condition     = aws_lb.this.idle_timeout > 60
+    error_message = "CloudFront lets go of a connection first, after 60 seconds."
+  }
+
+  assert {
     condition     = aws_lb_listener.this.protocol == "HTTPS" && aws_lb_listener.this.port == 443
     error_message = "Between CloudFront and the load balancer there is TLS as well."
   }
