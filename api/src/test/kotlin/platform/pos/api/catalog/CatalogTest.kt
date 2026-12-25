@@ -91,6 +91,19 @@ class CatalogTest : ApiTest() {
         assertThat(shop.owner.get("/products?search=%25%25")["items"]).describedAs("no wildcards").isEmpty()
     }
 
+    /** The name is a part of what says where the next page starts. */
+    @ParameterizedTest
+    @ValueSource(strings = ["w", "€", "two\nlines "])
+    fun `a page can end at the longest name`(text: String) {
+        val shop = Shop(http)
+        val name = text.repeat(200).take(200)
+        shop.save(*Array(3) { product("SKU-$it", name = name) })
+
+        val seen = shop.owner.everyPage("/products?limit=1").map { it["sku"].asString() }
+
+        assertThat(seen).containsExactlyInAnyOrder("SKU-0", "SKU-1", "SKU-2")
+    }
+
     @Test
     fun `a retired product disappears together with its promotions`() {
         val shop = Shop(http).apply { taxes() }

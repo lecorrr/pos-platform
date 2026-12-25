@@ -20,13 +20,20 @@ object PageCursor {
     fun <K : Any> parse(cursor: String, parts: Int, read: (List<String>) -> K): K {
         val key =
             try {
-                read(String(Base64.getUrlDecoder().decode(cursor)).split(SEPARATOR).also { require(it.size == parts) })
+                read(split(String(Base64.getUrlDecoder().decode(cursor)), parts))
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: DateTimeException) {
                 null
             }
         return key ?: throw ApiProblem.badRequest("after: not the 'next' of a page of this list")
+    }
+
+    /** Only the first part can have a line break in it: a name that somebody typed. */
+    private fun split(key: String, parts: Int): List<String> {
+        val pieces = key.split(SEPARATOR)
+        require(pieces.size >= parts)
+        return listOf(pieces.dropLast(parts - 1).joinToString("$SEPARATOR")) + pieces.takeLast(parts - 1)
     }
 }
 
