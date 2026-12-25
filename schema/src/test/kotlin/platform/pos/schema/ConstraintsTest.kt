@@ -96,6 +96,16 @@ class ConstraintsTest {
             "point_movements_have_the_sign_of_their_kind",
             "INSERT INTO point_movements VALUES (:merchant, :member, 'REDEEMED', gen_random_uuid(), 5, now())",
         ),
+        arguments(
+            "settlements_have_the_fields_of_their_state",
+            """INSERT INTO settlements (merchant_id, file_name, uploaded_by, state)
+                   VALUES (:merchant, 'a.csv', :user, 'IMPORTED')""",
+        ),
+        arguments(
+            "discrepancies_closing_has_a_note",
+            """INSERT INTO discrepancies (merchant_id, kind, subject, detail, closed_at)
+                   VALUES (:merchant, 'NOT_SETTLED', 'x', 'x', now())""",
+        ),
     )
 
     @Test
