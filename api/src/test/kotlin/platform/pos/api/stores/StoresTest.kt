@@ -42,6 +42,19 @@ class StoresTest : ApiTest() {
     }
 
     @Test
+    fun `a stolen till is locked out at once, and so is its open code`() {
+        val shop = Shop(http)
+        val till = shop.till()
+        val code = shop.owner.post("/registers/${till.registerId}/enrolment-code")["code"].asString()
+
+        assertThat(shop.owner.delete("/registers/${till.registerId}/token").status).isEqualTo(204)
+
+        assertThat(till.api.get("/state").status).isEqualTo(401)
+        assertThat(http.Till(null).post("/enrolment", mapOf("code" to code)).status).isEqualTo(404)
+        assertThat(shop.owner.get("/registers").body.single()["enrolled"].asBoolean()).isFalse()
+    }
+
+    @Test
     fun `names are unique where people pick by name`() {
         val shop = Shop(http)
         val store = mapOf(

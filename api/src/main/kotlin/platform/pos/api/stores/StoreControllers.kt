@@ -32,6 +32,8 @@ class StoresController(private val stores: Stores, private val principal: Curren
 
     override fun issueEnrolmentCode(registerId: UUID): EnrolmentCodeDto =
         stores.issueEnrolmentCode(principal.office(), registerId)
+
+    override fun revokeRegister(registerId: UUID) = stores.revokeRegister(principal.office(), registerId)
 }
 
 @RestController

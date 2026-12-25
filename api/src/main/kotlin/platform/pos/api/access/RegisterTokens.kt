@@ -40,6 +40,12 @@ class RegisterTokens(private val db: JdbcClient, private val clock: Clock) {
         return token
     }
 
+    fun revoke(merchantId: UUID, registerId: UUID) {
+        val till = arrayOf<Pair<String, Any>>("merchant" to merchantId, "register" to registerId)
+        db.sql("DELETE FROM register_tokens WHERE merchant_id = :merchant AND register_id = :register", *till).update()
+        db.sql("DELETE FROM enrolment_codes WHERE merchant_id = :merchant AND register_id = :register", *till).update()
+    }
+
     /** 60 random bits: short enough to type, and with half an hour to use it too long to guess. */
     fun issueCode(merchantId: UUID, registerId: UUID): EnrolmentCode {
         val code = List(3) { group() }.joinToString("-")

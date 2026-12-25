@@ -192,6 +192,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/EnrolmentCode" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /registers/{registerId}/token:
+    delete:
+      tags: [Stores]
+      operationId: revokeRegister
+      summary: Lock out a till that was lost or stolen
+      parameters:
+        - { name: registerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Its token no longer works }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
 components:
   securitySchemes:
     session:

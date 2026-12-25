@@ -93,6 +93,12 @@ class Stores(
         return EnrolmentCodeDto(register, code, expiresAt)
     }
 
+    fun revokeRegister(caller: OfficePrincipal, registerId: UUID) = transactions.write(caller.merchantId) {
+        register(registerId)
+        tokens.revoke(caller.merchantId, registerId)
+        audit.add(caller.merchantId, caller.userId, "register-locked-out", registerId)
+    }
+
     private fun register(registerId: UUID): RegisterInfoDto =
         db.sql("$REGISTER WHERE register_id = :register", "register" to registerId).oneOrNull()
             ?: throw ApiProblem.notFound("register")
