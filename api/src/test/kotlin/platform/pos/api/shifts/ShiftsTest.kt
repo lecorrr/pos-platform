@@ -8,6 +8,27 @@ import platform.pos.api.totalCents
 
 class ShiftsTest : ApiTest() {
     @Test
+    fun `the drawer holds the float, the cash taken and paid back, and what was moved`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+        val open = till.openShift(floatCents = 10_000)
+        val cash = till.sale(mug to 2, cash = true)
+        val card = till.sale(mug to 1)
+        val refund = till.refund(cash, 1 to 1, cash = true)
+        val move = till.moveCash(-5_000)
+        val expected = 10_000 + cash.totalCents - refund.totalCents - 5_000
+
+        till.hand(open, cash, card, refund, move, till.closeShift(expected))
+
+        val shift = shop.owner.get("/shifts")["items"].single()
+        assertThat(shift["expectedCents"].asLong()).isEqualTo(expected)
+        assertThat(shift["countedCents"].asLong()).isEqualTo(expected)
+        assertThat(shift["openedBy"].asString()).isEqualTo("Ana")
+        assertThat(shop.discrepancies()).isEmpty()
+    }
+
+    @Test
     fun `a drawer may be off by a dollar`() {
         val shop = Shop(http)
         val fine = shop.till()

@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import platform.pos.api.catalog.PriceBooks
+import platform.pos.api.contract.register.RefundDto
 import platform.pos.api.contract.register.SaleDto
 import platform.pos.api.contract.register.TenderDto
 import platform.pos.api.journal.JournalEntry
@@ -11,7 +12,7 @@ import platform.pos.api.platform.sql
 import platform.pos.api.platform.sqlForAll
 import java.util.UUID
 
-/** Writes sales into their tables. */
+/** Writes sales and refunds into their tables. */
 @Component
 class SalesTables(private val db: JdbcClient, private val batches: NamedParameterJdbcOperations) {
     fun insert(entry: JournalEntry, sale: SaleDto, priceBook: PriceBooks.Excerpt) {
@@ -88,12 +89,57 @@ class SalesTables(private val db: JdbcClient, private val batches: NamedParamete
         )
     }
 
-    private fun insertTenders(entry: JournalEntry, shiftId: UUID, tenders: List<TenderDto>, saleId: UUID) {
+    fun insert(entry: JournalEntry, refund: RefundDto) {
+        db.sql(
+            """
+            INSERT INTO refunds (merchant_id, refund_id, sale_id, register_id, seq, store_id, shift_id, cashier,
+                                 occurred_at, business_date, net_cents, tax_cents, cash_rounding_cents, receipt_token)
+            VALUES (:merchant, :refund, :sale, :register, :seq, :store, :shift, :cashier,
+                    :occurredAt, :day, :net, :tax, :rounding, :receiptToken)
+            """,
+            *origin(entry),
+            "refund" to refund.refundId,
+            "sale" to refund.saleId,
+            "shift" to refund.shiftId,
+            "cashier" to refund.cashier,
+            "net" to refund.netCents,
+            "tax" to refund.taxCents,
+            "rounding" to refund.cashRoundingCents,
+            "receiptToken" to refund.receiptToken,
+        ).update()
         batches.sqlForAll(
             """
-            INSERT INTO tenders (merchant_id, register_id, seq, tender_no, sale_id, store_id, shift_id,
+            INSERT INTO refund_lines (merchant_id, refund_id, line_no, quantity, net_cents, tax_cents)
+            VALUES (:merchant, :refund, :line, :quantity, :net, :tax)
+            """,
+            refund.lines.map {
+                mapOf(
+                    "merchant" to entry.till.merchantId,
+                    "refund" to refund.refundId,
+                    "line" to it.lineNo,
+                    "quantity" to it.quantity,
+                    "net" to it.netCents,
+                    "tax" to it.taxCents,
+                )
+            },
+        )
+        // Money that goes back to the customer is below zero, so a drawer or a day is a plain sum.
+        val paidBack = refund.tenders.map { it.copy(amountCents = -it.amountCents) }
+        insertTenders(entry, refund.shiftId, paidBack, refundId = refund.refundId)
+    }
+
+    private fun insertTenders(
+        entry: JournalEntry,
+        shiftId: UUID,
+        tenders: List<TenderDto>,
+        saleId: UUID? = null,
+        refundId: UUID? = null,
+    ) {
+        batches.sqlForAll(
+            """
+            INSERT INTO tenders (merchant_id, register_id, seq, tender_no, sale_id, refund_id, store_id, shift_id,
                                  occurred_at, business_date, kind, amount_cents, processor_ref, card_brand, card_last4)
-            VALUES (:merchant, :register, :seq, :tenderNo, :sale, :store, :shift,
+            VALUES (:merchant, :register, :seq, :tenderNo, :sale, :refund, :store, :shift,
                     :occurredAt, :day, :kind, :amount, :processorRef, :brand, :last4)
             """,
             tenders.mapIndexed { index, tender ->
@@ -101,6 +147,7 @@ class SalesTables(private val db: JdbcClient, private val batches: NamedParamete
                     *origin(entry),
                     "tenderNo" to index + 1,
                     "sale" to saleId,
+                    "refund" to refundId,
                     "shift" to shiftId,
                     "kind" to tender.kind.name,
                     "amount" to tender.amountCents,

@@ -4,6 +4,7 @@ import platform.pos.pricing.CartLine
 import platform.pos.pricing.PriceBook
 import platform.pos.pricing.Pricing
 import platform.pos.pricing.Promotion
+import platform.pos.pricing.RefundShare
 import tools.jackson.databind.JsonNode
 import java.security.SecureRandom
 import java.time.Instant
@@ -102,6 +103,46 @@ class TestTill(val api: TestHttp.Till, val registerId: String) {
             "receiptToken" to receiptToken(),
         )
         return entry("SALE", content.filterValues { it != null })
+    }
+
+    /**
+     * @param quantities how many of which line
+     * @param refundedBefore how many of each of these lines the till believes to be refunded already
+     */
+    fun refund(sale: Entry, vararg quantities: Pair<Int, Int>, refundedBefore: Int = 0, cash: Boolean = false): Entry {
+        @Suppress("UNCHECKED_CAST")
+        val sold = (sale["lines"] as List<Map<String, Any?>>).associateBy { it["lineNo"] }
+        val lines = quantities.map { (lineNo, quantity) ->
+            val line = sold.getValue(lineNo)
+            val share = RefundShare.of(
+                line["netCents"] as Long,
+                line["taxCents"] as Long,
+                line["quantity"] as Int,
+                refundedBefore,
+                quantity,
+            )
+            mapOf(
+                "lineNo" to lineNo,
+                "quantity" to quantity,
+                "netCents" to share.netCents,
+                "taxCents" to share.taxCents,
+            )
+        }
+        val net = lines.sumOf { it["netCents"] as Long }
+        val tax = lines.sumOf { it["taxCents"] as Long }
+        val content = mapOf(
+            "refundId" to "${UUID.randomUUID()}",
+            "shiftId" to shiftId,
+            "cashier" to "Ana",
+            "saleId" to sale["saleId"],
+            "lines" to lines,
+            "netCents" to net,
+            "taxCents" to tax,
+            "cashRoundingCents" to 0,
+            "tenders" to listOf(tender(net + tax, cash)),
+            "receiptToken" to receiptToken(),
+        )
+        return entry("REFUND", content)
     }
 
     fun send(vararg entries: Entry): TestHttp.Answer = send(entries.toList())

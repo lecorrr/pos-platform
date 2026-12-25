@@ -21,6 +21,7 @@ class SaleHandler(
     private val reader: EntryReader,
     private val priceBooks: PriceBooks,
     private val tables: SalesTables,
+    private val matching: RefundMatching,
     private val discrepancies: Discrepancies,
     private val events: ApplicationEventPublisher,
 ) : JournalHandler {
@@ -37,6 +38,7 @@ class SaleHandler(
         tables.insert(entry, sale, priceBook)
         comparePrice(entry, sale, priceBook)
         events.publishEvent(MoneyMoved(entry.till, sale.shiftId, sale.tenders.mapNotNull { it.card?.processorRef }))
+        matching.saleArrived(entry.till.merchantId, sale.saleId)
     }
 
     private fun comparePrice(entry: JournalEntry, sale: SaleDto, priceBook: PriceBooks.Excerpt) {

@@ -1,5 +1,6 @@
 package platform.pos.api.sales
 
+import platform.pos.api.contract.register.RefundDto
 import platform.pos.api.contract.register.SaleDto
 import platform.pos.api.contract.register.TenderDto
 import platform.pos.api.contract.register.TenderKindDto
@@ -24,6 +25,13 @@ fun requireConsistent(sale: SaleDto) {
     requireEqual("tax", sale.taxCents, sale.lines.sumOf { it.taxCents })
     requireEqual("reward", sale.rewardCents, sale.lines.sumOf { it.rewardCents })
     requirePaid(sale.tenders, sale.netCents + sale.taxCents, sale.cashRoundingCents)
+}
+
+fun requireConsistent(refund: RefundDto) {
+    requireDistinct("line", refund.lines.map { it.lineNo })
+    requireEqual("net", refund.netCents, refund.lines.sumOf { it.netCents })
+    requireEqual("tax", refund.taxCents, refund.lines.sumOf { it.taxCents })
+    requirePaid(refund.tenders, refund.netCents + refund.taxCents, refund.cashRoundingCents)
 }
 
 private fun requirePaid(tenders: List<TenderDto>, totalCents: Long, cashRoundingCents: Long) {
