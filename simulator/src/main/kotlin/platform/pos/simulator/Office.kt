@@ -19,6 +19,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import platform.pos.register.Unreachable
 import platform.pos.register.letCancellingWin
 import platform.pos.simulator.contract.CredentialsDto
 import platform.pos.simulator.contract.CurrentUserDto
@@ -44,8 +45,21 @@ import platform.pos.simulator.contract.StoreRequestDto
 import platform.pos.simulator.contract.StoreTaxesDto
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
-class OfficeFailed(val status: Int, message: String) : RuntimeException(message)
+class OfficeFailed(message: String) : RuntimeException(message)
+
+/** Asks again after a moment, as people do when a server is too busy for them. */
+internal suspend fun <T> retrying(ask: suspend () -> T): T {
+    repeat(5) {
+        try {
+            return ask()
+        } catch (_: Unreachable) {
+            delay(5.seconds)
+        }
+    }
+    return ask()
+}
 
 /** The back office, asked the way its web page asks it. */
 class Office(private val address: String) : AutoCloseable {
@@ -146,18 +160,24 @@ class Office(private val address: String) : AutoCloseable {
     }
 
     /** Sessions end, for instance after a restore from a backup. Then the owner signs in again. */
-    private suspend fun signedIn(path: String, request: suspend () -> HttpResponse): HttpResponse {
+    private suspend fun signedIn(path: String, request: suspend () -> HttpResponse): HttpResponse = retrying {
         val answer = request()
         val known = credentials
-        if (answer.status != HttpStatusCode.Unauthorized || known == null) return answer.orFail(path)
+        if (answer.status != HttpStatusCode.Unauthorized || known == null) return@retrying answer.orFail(path)
+        // While it signs in, a 401 is about the password.
         credentials = null
-        signIn(known.email, known.password)
-        return request().orFail(path)
+        try {
+            signIn(known.email, known.password)
+        } finally {
+            credentials = known
+        }
+        request().orFail(path)
     }
 
     private suspend fun HttpResponse.orFail(path: String): HttpResponse {
-        if (!status.isSuccess()) throw OfficeFailed(status.value, "$path answered ${status.value}: ${bodyAsText()}")
-        return this
+        if (status.isSuccess()) return this
+        val answer = "$path answered ${status.value}: ${bodyAsText()}"
+        throw if (status == HttpStatusCode.ServiceUnavailable) Unreachable(answer) else OfficeFailed(answer)
     }
 
     private suspend inline fun <reified T> HttpResponse.read(): T = json.decodeFromString(bodyAsText())

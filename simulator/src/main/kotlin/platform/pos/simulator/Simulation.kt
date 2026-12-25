@@ -114,7 +114,7 @@ class Simulation(
             List(plan.tillsPerStore) { index ->
                 val code = office.createTill(store.storeId, "Till ${index + 1}").code
                 val till = directory.resolve("till-${storeIndex + 1}-${index + 1}")
-                HttpPosServer(address).use { enrol(till, address, code, it) }
+                HttpPosServer(address).use { server -> retrying { enrol(till, address, code, server) } }
                 till
             }
         }
@@ -124,10 +124,12 @@ class Simulation(
         MEMBER_NAMES.mapIndexed { index, name ->
             // Numbers from 555-0100 to 555-0199 belong to nobody.
             val phone = "+1${AREA_CODES[index % AREA_CODES.size]}55501%02d".format(index)
-            val member = try {
-                server.join(phone, name)
-            } catch (_: Refused) {
-                server.member(phone)
+            val member = retrying {
+                try {
+                    server.join(phone, name)
+                } catch (_: Refused) {
+                    server.member(phone)
+                }
             }
             Member(member.memberId, phone, member.points)
         }
@@ -211,7 +213,9 @@ class Simulation(
     }
 
     private suspend fun pointsAtTheServer(till: Path, members: List<Member>): Map<String, Long> =
-        atTheServer(till) { server -> members.associate { it.phone to server.member(it.phone).points } }
+        atTheServer(till) { server ->
+            members.associate { it.phone to retrying { server.member(it.phone).points } }
+        }
 
     private companion object {
         val AREA_CODES = listOf(212, 347, 646, 718, 917)
