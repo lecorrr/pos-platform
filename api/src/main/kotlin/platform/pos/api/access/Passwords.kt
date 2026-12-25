@@ -50,6 +50,7 @@ class Passwords(
 
     /** In the transaction of the caller. */
     fun set(merchantId: UUID, userId: UUID, email: String, password: String) {
+        requireGoodPassword(password, email)
         val sql = """
             INSERT INTO passwords (email, merchant_id, user_id, password_hash) VALUES (:email, :merchant, :user, :hash)
             ON CONFLICT ON CONSTRAINT passwords_one_per_user
@@ -84,3 +85,42 @@ class Passwords(
         const val MAX_WAIT_SECONDS = 5L
     }
 }
+
+/**
+ * The rules of NIST SP 800-63B-4: length counts, and what is easy to guess is refused. No digits or signs are demanded,
+ * and nothing expires.
+ */
+fun requireGoodPassword(password: String, email: String) {
+    val lowerCase = password.lowercase()
+    val problem =
+        when {
+            password.length < 15 -> "is shorter than 15 characters"
+            lowerCase.toSet().size < 6 -> "repeats itself"
+            email.substringBefore('@').let { it.length >= 4 && it in lowerCase } -> "contains your address"
+            GUESSED_FIRST.any { it in lowerCase } -> "is one of the first that are guessed"
+            else -> return
+        }
+    throw ApiProblem.badRequest("password: it $problem")
+}
+
+/** What passwords of 15 characters and more are usually made of when somebody has to choose one quickly. */
+private val GUESSED_FIRST =
+    listOf(
+        "password",
+        "passw0rd",
+        "123456789",
+        "987654321",
+        "qwertyuiop",
+        "qwerty123",
+        "asdfghjkl",
+        "1q2w3e4r",
+        "1qaz2wsx",
+        "abcdefghi",
+        "iloveyou",
+        "letmein",
+        "welcome1",
+        "administrator",
+        "correcthorse",
+        "monkey123",
+        "changeme",
+    )

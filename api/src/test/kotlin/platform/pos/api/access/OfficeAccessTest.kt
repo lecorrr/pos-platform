@@ -123,6 +123,24 @@ class OfficeAccessTest : ApiTest() {
         TestClock.later(Duration.ofDays(4)) { assertThat(browser.get("/invitations/$late").status).isEqualTo(404) }
     }
 
+    @ParameterizedTest
+    @ValueSource(
+        strings = ["short one", "my password is long", "aaaaaaaaaaaaaaaaaa", "123456789123456789", "1q2w3e4r1q2w3e4r"],
+    )
+    fun `a password that is guessed first is refused`(password: String) {
+        val shop = Shop(http)
+        val request = mapOf("email" to "p-${shop.merchantId}@example.com", "name" to "Max", "role" to "MANAGER")
+        val token = shop.owner.post("/users", request)["token"].asString()
+
+        val answer = shop.owner.post("/invitations/$token", mapOf("password" to password))
+
+        assertThat(answer.status).isEqualTo(400)
+        assertThat(answer["detail"].asString()).startsWith("password")
+        assertThat(
+            shop.owner.get("/invitations/$token").status,
+        ).describedAs("the invitation is still good").isEqualTo(200)
+    }
+
     @Test
     fun `a new password ends the sessions of the old one`() {
         val shop = Shop(http)
