@@ -2,7 +2,7 @@
 # Node 22.22 or newer. Nothing in here talks to the real AWS: that is what Jenkins and ci/ are for.
 
 .DEFAULT_GOAL := help
-.PHONY: help up deploy check check-code check-page check-configuration format down purge
+.PHONY: help up demo deploy check check-code check-page check-configuration format down purge
 
 # Every build is a release of its own, because one that is out never changes.
 RELEASE ?= local-$(shell date +%m%d-%H%M%S)
@@ -15,6 +15,9 @@ help: ## Show this
 up: ## Start the whole platform here: AWS in an emulator, two instances of the API
 	ci/build.sh $(RELEASE) $(PLATFORM)
 	local/up.sh $(RELEASE)
+
+demo: ## Let a chain of stores sell for two weeks, and check that everybody's numbers agree
+	local/demo.sh
 
 deploy: ## Build what is here now and roll it out to the running platform
 	ci/build.sh $(RELEASE) $(PLATFORM)

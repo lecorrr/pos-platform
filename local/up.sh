@@ -30,6 +30,6 @@ ci/deploy.sh local "$release" > .local/deploy.log 2>&1 || { tail -n 40 .local/de
 cat << 'EOF'
 
 The platform is up:
-  http://pos.localhost:4566   the back office. ci/create-merchant.sh makes somebody who can sign in
+  http://pos.localhost:4566   the back office. "make demo" makes somebody who can sign in
 "make down" stops it and frees the memory.
 EOF

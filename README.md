@@ -14,8 +14,10 @@ How it is put together, and why, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```bash
 make up
+make demo
 ```
 
-AWS runs in an emulator on your machine, with the same Terraform that is meant for the real one. `make help`
-shows what else there is, and `make down` gives the memory back. It needs Java 21, Node 22.22 or newer, and
-Docker with Compose.
+AWS runs in an emulator on your machine, with the same Terraform that is meant for the real one. The demo lets
+three stores sell for two weeks, checks that all books agree, and prints who can sign in. `make help` shows
+what else there is, and `make down` gives the memory back. It needs Java 21, Node 22.22 or newer, and Docker
+with Compose.

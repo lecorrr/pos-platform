@@ -96,6 +96,15 @@ services:
       - terraform:/terraform
       - /var/run/docker.sock:/var/run/docker.sock
 
+  # A chain of stores that sells for a while and compares its books with those of the server, see simulator/.
+  simulator:
+    image: eclipse-temurin:21-jre-alpine
+    profiles: [simulator]
+    entrypoint: [/opt/pos-simulator/bin/pos-simulator]
+    volumes:
+      - ./simulator/build/install/pos-simulator:/opt/pos-simulator:ro
+    mem_limit: 512m
+
 networks:
   default:
     name: pos
