@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepares an AWS account: the bucket for Terraform's state, and then what the platform needs there before it can live
-# in it, see infra/account. An administrator runs it once per account, and again when something there changes, with
-# credentials in the environment.
+# in it, see infra/account. The account "tools" gets Jenkins instead, see infra/jenkins. An administrator runs it once
+# per account, and again when one of these changes, with credentials in the environment.
 #
 #   ci/prepare-account.sh staging
 set -euo pipefail
@@ -30,4 +30,6 @@ aws s3api put-bucket-versioning --bucket "$bucket" --versioning-configuration St
 aws s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration \
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
-ci/terraform.sh "$environment" account apply "${@:2}"
+configuration=account
+[ "$environment" != tools ] || configuration=jenkins
+ci/terraform.sh "$environment" "$configuration" apply "${@:2}"

@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ $# -ge 3 ] || { echo "Usage: ci/terraform.sh <environment> account|platform <command> [options]" >&2; exit 2; }
+[ $# -ge 3 ] || { echo "Usage: ci/terraform.sh <environment> account|jenkins|platform <command> [options]" >&2; exit 2; }
 # From here on in the container with the tools, see ci/run.sh.
 [ -n "${IN_TOOLS:-}" ] || exec ci/run.sh "$1" tools "ci/${0##*/}" "$@"
 environment=$1 configuration=$2 command=$3

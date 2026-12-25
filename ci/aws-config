@@ -11,6 +11,10 @@ role_arn = arn:aws:iam::333333333333:role/pos-pipeline
 credential_source = Ec2InstanceMetadata
 region = us-east-1
 
+# The account that Jenkins lives in. Only an administrator changes something there.
+[profile tools]
+region = us-east-1
+
 # The emulator. It checks what a role may do, as AWS does, so the pipeline's role is tried out there too.
 [profile local]
 role_arn = arn:aws:iam::000000000000:role/pos-pipeline

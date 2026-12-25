@@ -19,7 +19,7 @@ for tests in "$work"/infra/modules/*/tests; do
   modules+=("$(dirname "$tests")")
   cp infra/platform/.terraform.lock.hcl "$(dirname "$tests")"
 done
-configurations=("$work/infra/account" "$work/infra/platform")
+configurations=("$work/infra/account" "$work/infra/jenkins" "$work/infra/platform")
 
 # One after the other, because they share the folder that the provider is downloaded to.
 for directory in "${modules[@]}" "${configurations[@]}"; do
@@ -37,9 +37,11 @@ start() {
 
 terraform_tests() {
   terraform -chdir="$1" validate -no-color
-  local settings=()
-  # The tests of a configuration are about its real settings.
-  [ ! -f "$1/environments/prod.tfvars" ] || settings=(-var-file=environments/prod.tfvars)
+  local settings=() environment
+  # The tests of a configuration are about its real settings: production, or the account with the tools.
+  for environment in prod tools; do
+    [ ! -f "$1/environments/$environment.tfvars" ] || settings=("-var-file=environments/$environment.tfvars")
+  done
   terraform -chdir="$1" test -no-color "${settings[@]}"
 }
 

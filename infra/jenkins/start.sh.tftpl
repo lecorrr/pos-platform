@@ -1,0 +1,63 @@
+#!/bin/bash
+# Turns a new Amazon Linux into the machine of Jenkins. It runs once, at the first start of the instance. The password
+# is number ${version}.
+set -euo pipefail
+
+dnf install --assumeyes docker git
+
+# Plugins of Docker that Amazon Linux does not have. The checksums are those of the releases.
+plugins=/usr/libexec/docker/cli-plugins
+mkdir -p "$plugins"
+fetch() {
+  curl --fail --silent --show-error --location --output "$plugins/$1" "https://github.com/docker/$2"
+  echo "$3  $plugins/$1" | sha256sum --check
+  chmod +x "$plugins/$1"
+}
+fetch docker-compose compose/releases/download/v5.8.1/docker-compose-linux-aarch64 \
+  e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+fetch docker-buildx buildx/releases/download/v0.36.0/buildx-v0.36.0.linux-arm64 \
+  70382de03915c07c488ae4ddc4f7e169ee978f953e754ecfce110ba017e0132b
+
+# The volume. Only a new one is formatted. On these instances /dev/sdf is a name for an NVMe disk.
+until [ -e /dev/sdf ]; do sleep 2; done
+blkid /dev/sdf || mkfs.xfs /dev/sdf
+mkdir -p /data
+echo '/dev/sdf /data xfs defaults,nofail 0 2' >> /etc/fstab
+mount /data
+mkdir -p /data/docker /data/jenkins
+chown ec2-user:ec2-user /data/jenkins
+
+mkdir -p /etc/docker
+echo '{"data-root": "/data/docker"}' > /etc/docker/daemon.json
+systemctl enable --now docker
+
+# Every build leaves an image. What nobody has used for two weeks goes on Sundays.
+cat > /etc/systemd/system/clean-docker.service <<'UNIT'
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker system prune --all --force --filter until=336h
+UNIT
+cat > /etc/systemd/system/clean-docker.timer <<'UNIT'
+[Timer]
+OnCalendar=Sun 03:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl enable --now clean-docker.timer
+
+git clone --quiet "${repository}" /opt/pos-platform
+cd /opt/pos-platform/ci/jenkins
+umask 077
+aws secretsmanager get-secret-value --region ${region} --secret-id "${secret}" --query SecretString --output text \
+  | tr -d '\n' > /data/jenkins-password
+chown ec2-user:ec2-user /data/jenkins-password
+cat > .env <<ENVIRONMENT
+JENKINS_HOME=/data/jenkins
+JENKINS_ADMIN_PASSWORD_FILE=/data/jenkins-password
+JENKINS_USER=$(id -u ec2-user):$(id -g ec2-user)
+DOCKER_GROUP=$(getent group docker | cut -d: -f3)
+POS_REPOSITORY=${repository}
+ENVIRONMENT
+
+docker compose up --build --detach

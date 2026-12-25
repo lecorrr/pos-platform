@@ -26,13 +26,39 @@ Builds, tests and databases of a run all happen on your machine at the same time
 of it together takes about 10 GB of memory. On four processors a run is through after ten minutes, or after five if no
 code has changed.
 
+## On AWS
+
+`ci/prepare-account.sh tools` makes the machine. Nobody can connect to it from outside, not even you. Session Manager
+makes a tunnel, with credentials for its account:
+
+```bash
+aws ssm start-session --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber": ["8081"], "localPortNumber": ["8081"]}' \
+  --target "$(ci/terraform.sh tools jenkins output -raw instance)"
+```
+
+Then it is at http://localhost:8081. The name is `admin`, the password:
+
+```bash
+aws secretsmanager get-secret-value --secret-id jenkins/admin --query SecretString --output text
+```
+
+It has no keys of AWS either. The machine has a role, and that role may take on the one of the pipeline in the accounts
+of staging and production, which can do what `infra/platform` needs and not more.
+
 ## Changing it
 
 Everything is in [ci/jenkins](../ci/jenkins): settings and jobs in `jenkins.yaml`, plugins with their versions in
 `plugins.txt`, programs in the `Dockerfile`. What somebody clicks together in the browser is gone after the next
 start.
 
-On your machine `make jenkins` takes over the change.
+On your machine `make jenkins` takes over the change. On AWS, in a session on the machine:
+
+```bash
+cd /opt/pos-platform/ci/jenkins && sudo git pull && sudo docker compose up --build --detach
+```
+
+A new machine gets there by itself. It is the same as the old one, except for the builds of the past.
 
 ## When a build is red
 

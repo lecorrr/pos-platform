@@ -1,4 +1,4 @@
-# Jenkins on a machine of its own. On a laptop compose.local.yaml comes on top, see local/jenkins.sh.
+# Jenkins on its machine in AWS, see infra/jenkins. On a laptop compose.local.yaml comes on top, see local/jenkins.sh.
 
 name: pos-jenkins
 
