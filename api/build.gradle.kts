@@ -25,6 +25,10 @@ dependencies {
     runtimeOnly(libs.postgresql)
 
     testImplementation(testFixtures(project(":schema")))
+    testImplementation(project(":simulator")) {
+        // How it logs on its own.
+        exclude(group = "org.slf4j", module = "slf4j-simple")
+    }
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.testcontainers.core)
