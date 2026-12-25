@@ -1,0 +1,81 @@
+# What local/reports.sh and local/load.sh measure on: a database with a year of sales, and one instance of the API in
+# front of it, each with the processors and the memory that it has in production. It stands beside the platform and has
+# nothing to do with it.
+
+name: pos-measure
+
+services:
+  # The memory and the processors of a db.t4g.medium, and what RDS makes of them. Its disk is faster than one of RDS.
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: pos
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command:
+      - postgres
+      - --shared-buffers=1GB
+      - --effective-cache-size=2GB
+      - --max-wal-size=4GB
+      # Writes the plan of every statement to the log, once it is told to. That cannot be set here as well, because what
+      # is on the command line cannot be changed later.
+      - --shared-preload-libraries=auto_explain,pg_stat_statements
+      - --auto_explain.log_analyze=on
+      - --auto_explain.log_buffers=on
+    volumes:
+      - ../../schema/src/main/resources/db/migration:/migration:ro
+      - ./fill.sql:/fill.sql:ro
+    cpus: 2
+    mem_limit: 4g
+    shm_size: 256m
+    healthcheck:
+      # Over the network, where it only answers when it is there to stay.
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "postgres"]
+      # Often until it is there and seldom afterwards, because each time takes processors from what is measured.
+      start_period: 1m
+      start_interval: 1s
+      interval: 60s
+
+  # The API does not start without its queues.
+  aws:
+    build: ../aws
+    image: pos-aws:local
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:4566/_ministack/health')"]
+      start_period: 1m
+      start_interval: 1s
+      interval: 60s
+
+  api:
+    image: ${POS_API_IMAGE:-pos-api:none}
+    environment:
+      POS_DB_URL: jdbc:postgresql://database/pos
+      POS_DB_PASSWORD: any
+      POS_SECURE_COOKIES: "false"
+      POS_PROXIES: "0"
+      POS_RECEIPTS_QUEUE: receipts
+      POS_RECEIPTS_ADDRESS: http://receipts.localhost
+      POS_SETTLEMENTS_QUEUE: settlements
+      POS_SETTLEMENTS_BUCKET: settlements
+      AWS_ENDPOINT_URL: http://aws:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      SPRING_CLOUD_AWS_S3_PATH_STYLE_ACCESS_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: ${POS_JAVA_OPTIONS:-}
+    ports: ["127.0.0.1:8089:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    # Those of a t4g.small.
+    cpus: 2
+    mem_limit: 2g
+
+  # The tills, see simulator/.
+  simulator:
+    image: eclipse-temurin:21-jre-alpine
+    profiles: [simulator]
+    entrypoint: [/opt/pos-simulator/bin/pos-simulator]
+    environment:
+      POS_PASSWORD: correct-horse-battery-staple
+    volumes:
+      - ../../simulator/build/install/pos-simulator:/opt/pos-simulator:ro
