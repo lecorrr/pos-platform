@@ -36,6 +36,8 @@ class ApiProblem(
 
         fun conflict(code: String, detail: String, properties: Map<String, Any> = emptyMap()) =
             ApiProblem(HttpStatus.CONFLICT, code, detail, properties)
+
+        fun ownersOnly() = ApiProblem(HttpStatus.FORBIDDEN, "owners-only", "Only an owner may do this")
     }
 }
 

@@ -107,6 +107,62 @@ class OfficeAccessTest : ApiTest() {
         TestClock.later(Duration.ofHours(13)) { assertThat(shop.owner.get("/session").status).isEqualTo(401) }
     }
 
+    @Test
+    fun `an invitation works once and expires after three days`() {
+        val shop = Shop(http)
+        val invite = { mail: String ->
+            shop.owner.post("/users", mapOf("email" to mail, "name" to "Max", "role" to "MANAGER"))["token"].asString()
+        }
+        val browser = http.Browser().also { it.get("/session") }
+        val used = invite("used-${shop.merchantId}@example.com")
+        val late = invite("late-${shop.merchantId}@example.com")
+
+        assertThat(browser.get("/invitations/$used")["merchantName"].asString()).isEqualTo("Hudson Outfitters")
+        assertThat(browser.post("/invitations/$used", mapOf("password" to PASSWORD)).status).isEqualTo(204)
+        assertThat(browser.post("/invitations/$used", mapOf("password" to PASSWORD)).status).isEqualTo(404)
+        TestClock.later(Duration.ofDays(4)) { assertThat(browser.get("/invitations/$late").status).isEqualTo(404) }
+    }
+
+    @Test
+    fun `a new password ends the sessions of the old one`() {
+        val shop = Shop(http)
+        val token =
+            shop.owner
+                .post(
+                    "/users",
+                    mapOf("email" to shop.ownerEmail, "name" to "Olga", "role" to "OWNER"),
+                )["token"]
+                .asString()
+
+        val browser = http.Browser().also { it.get("/session") }
+        assertThat(
+            browser.post("/invitations/$token", mapOf("password" to "nine green umbrellas")).status,
+        ).isEqualTo(204)
+
+        assertThat(shop.owner.get("/session").status).isEqualTo(401)
+    }
+
+    @Test
+    fun `a removed user is out at once`() {
+        val shop = Shop(http)
+        val manager = shop.manager()
+        val users = shop.owner.get("/users").body
+        val managerId = users.first { it["role"].asString() == "MANAGER" }["userId"].asString()
+
+        assertThat(shop.owner.delete("/users/$managerId").status).isEqualTo(204)
+
+        assertThat(manager.get("/session").status).isEqualTo(401)
+        assertThat(shop.owner.get("/users").body).hasSize(1)
+    }
+
+    @Test
+    fun `owners cannot remove themselves`() {
+        val shop = Shop(http)
+        val ownId = shop.owner.get("/session")["userId"].asString()
+
+        assertThat(shop.owner.delete("/users/$ownId").code).isEqualTo("own-account")
+    }
+
     private fun sessionCookie(shop: Shop) = shop.owner.cookies.cookieStore.cookies
         .single { it.name == "SESSION" }
 

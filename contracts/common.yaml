@@ -15,8 +15,18 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Signed in, but this is for owners
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     NotFound:
       description: There is no such thing, or it belongs to another merchant
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: It does not fit what is already there
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import platform.pos.api.platform.ApiProblem
+import platform.pos.api.platform.AuditLog
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
@@ -19,6 +20,7 @@ class Passwords(
     private val transactions: MerchantTransactions,
     private val encoder: PasswordEncoder,
     private val rateLimiter: SignInRateLimiter,
+    private val audit: AuditLog,
 ) {
     data class Account(val merchantId: UUID, val userId: UUID, val passwordHash: String)
 
@@ -39,6 +41,9 @@ class Passwords(
         if (account == null || !matches) {
             rateLimiter.recordFailure(email, network)
             throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
+        }
+        transactions.write(account.merchantId) {
+            audit.add(account.merchantId, account.userId, "signed-in", account.userId)
         }
         return account
     }

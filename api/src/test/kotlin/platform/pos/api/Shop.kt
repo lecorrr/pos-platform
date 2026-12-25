@@ -17,6 +17,12 @@ class Shop(private val http: TestHttp) {
         check(it.post("/session", mapOf("email" to email, "password" to PASSWORD)).status == 200)
     }
 
+    fun manager(): TestHttp.Browser {
+        val email = "${UUID.randomUUID()}@example.com"
+        val invitation = owner.post("/users", mapOf("email" to email, "name" to "Max", "role" to "MANAGER"))
+        return signedIn(invitation["token"].asString(), email)
+    }
+
     companion object {
         const val PASSWORD = "seven green umbrellas"
     }

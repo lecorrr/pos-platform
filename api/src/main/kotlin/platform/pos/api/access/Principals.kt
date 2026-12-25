@@ -3,6 +3,7 @@ package platform.pos.api.access
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import platform.pos.api.contract.office.RoleDto
+import platform.pos.api.platform.ApiProblem
 import java.util.UUID
 
 /** Who sent a request. */
@@ -14,6 +15,10 @@ sealed interface Principal {
 /** A person in the back office. */
 data class OfficePrincipal(override val merchantId: UUID, val userId: UUID, val role: RoleDto) : Principal {
     override val id: UUID get() = userId
+
+    fun requireOwner() {
+        if (role != RoleDto.OWNER) throw ApiProblem.ownersOnly()
+    }
 }
 
 /**

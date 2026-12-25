@@ -13,6 +13,7 @@ security:
   - session: []
 tags:
   - name: Session
+  - name: Users
 paths:
   /session:
     post:
@@ -77,6 +78,48 @@ paths:
         "204": { description: The password is set }
         "400": { $ref: "common.yaml#/components/responses/BadRequest" }
         "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      responses:
+        "200":
+          description: Everyone with access, for owners
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+    post:
+      tags: [Users]
+      operationId: inviteUser
+      summary: Invite somebody, or let somebody known choose a new password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationRequest" }
+      responses:
+        "201":
+          description: The token of the invitation, shown only here
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedInvitation" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /users/{userId}:
+    delete:
+      tags: [Users]
+      operationId: removeUser
+      summary: Take away access and end all sessions
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: No access any more }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
 components:
   securitySchemes:
     session:
@@ -119,3 +162,26 @@ components:
       required: [password]
       properties:
         password: { type: string, minLength: 15, maxLength: 200 }
+    User:
+      type: object
+      required: [userId, name, email, role, signedUp]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        signedUp: { type: boolean, description: False until the invitation is accepted }
+    InvitationRequest:
+      type: object
+      required: [email, name, role]
+      properties:
+        email: { type: string, pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", maxLength: 254 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        role: { $ref: "#/components/schemas/Role" }
+    IssuedInvitation:
+      type: object
+      required: [user, token, expiresAt]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
