@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "root": true,
   "files": {
-    "includes": ["**", "!dist", "!src/api/office.d.ts", "!test-results"]
+    "includes": ["**", "!dist", "!src/api/office.d.ts", "!test-results", "!playwright-report"]
   },
   "formatter": {
     "indentStyle": "space",

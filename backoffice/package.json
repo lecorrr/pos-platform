@@ -10,7 +10,8 @@
     "dev": "npm run contract && vite",
     "build": "npm run contract && tsc && vite build",
     "format": "biome check --write",
-    "check": "npm run contract && biome ci && tsc && vitest run"
+    "check": "npm run contract && biome ci && tsc && vitest run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.7",
@@ -20,12 +21,15 @@
     "react-router": "8.5.4"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "openapi-typescript": "7.13.0",
+    "playwright-core": "1.66.0",
     "typescript": "6.0.3",
     "vite": "8.4.4",
     "vitest": "5.1.2"

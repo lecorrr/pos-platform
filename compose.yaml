@@ -105,6 +105,20 @@ services:
       - ./simulator/build/install/pos-simulator:/opt/pos-simulator:ro
     mem_limit: 512m
 
+  # The tests of the back office in a real browser, see backoffice/e2e. The version is that of Playwright in
+  # backoffice/package.json.
+  browser:
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    profiles: [browser]
+    # A browser looks for every name that ends in .localhost on its own machine. This way that is the emulator.
+    network_mode: service:aws
+    working_dir: /work/backoffice
+    environment:
+      HOME: /tmp
+    volumes:
+      - .:/work
+    shm_size: 1gb
+
 networks:
   default:
     name: pos

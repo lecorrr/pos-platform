@@ -26,5 +26,24 @@ services:
       - terraform:/terraform
       - /var/run/docker.sock:/var/run/docker.sock
 
+  # A chain of stores that sells for a while and compares its books with those of the server, see simulator/.
+  simulator:
+    image: eclipse-temurin:21-jre-alpine
+    entrypoint: [/opt/pos-simulator/bin/pos-simulator]
+    volumes:
+      - ../simulator/build/install/pos-simulator:/opt/pos-simulator:ro
+    mem_limit: 512m
+
+  # The tests of the back office in a real browser, see backoffice/e2e. The version is that of Playwright in
+  # backoffice/package.json.
+  browser:
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    working_dir: /work/backoffice
+    environment:
+      HOME: /tmp
+    volumes:
+      - ..:/work
+    shm_size: 1gb
+
 volumes:
   terraform:

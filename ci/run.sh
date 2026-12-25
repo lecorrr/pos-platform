@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ $# -ge 2 ] || { echo "Usage: ci/run.sh <environment> [options] tools|simulator [command]" >&2; exit 2; }
+[ $# -ge 2 ] || { echo "Usage: ci/run.sh <environment> [options] tools|simulator|browser [command]" >&2; exit 2; }
 export POS_ENVIRONMENT=$1
 compose=(docker compose --progress quiet)
 [ "$1" = local ] || compose+=(--file ci/compose.yaml)
