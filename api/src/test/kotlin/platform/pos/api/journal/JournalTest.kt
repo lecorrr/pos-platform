@@ -7,6 +7,7 @@ import platform.pos.api.Entry
 import platform.pos.api.Shop
 import platform.pos.schema.TestDatabase
 import platform.pos.schema.column
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class JournalTest : ApiTest() {
@@ -219,6 +220,18 @@ class JournalTest : ApiTest() {
 
         assertThat(answer["quarantined"].single()["reason"].asString()).contains("has no product")
         assertThat(count(shop, "sales")).isZero()
+    }
+
+    @Test
+    fun `a member id that never existed does not stop the sale`() {
+        val shop = Shop(http).apply { taxes() }
+        val mug = shop.product("Mug", 1000)
+        val till = shop.till().loadPrices()
+
+        till.hand(till.sale(mug to 1, memberId = "${UUID.randomUUID()}"))
+
+        assertThat(count(shop, "sales")).isEqualTo(1)
+        assertThat(count(shop, "point_movements")).isZero()
     }
 
     private fun count(shop: Shop, table: String): Int = TestDatabase.asMerchant(shop.merchantId) {

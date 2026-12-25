@@ -15,13 +15,13 @@ import java.util.UUID
 
 /** Members of the loyalty programme. */
 @Service
-class Members(private val db: JdbcClient, private val transactions: MerchantTransactions) {
+class Members(private val db: JdbcClient, private val transactions: MerchantTransactions, private val points: Points) {
     private data class Found(val memberId: UUID, val name: String)
 
     fun find(merchantId: UUID, phone: String): MemberDto = transactions.read(merchantId) {
         val member = db.sql("SELECT member_id, name FROM members WHERE phone = :phone", "phone" to phone)
             .oneOrNull<Found>() ?: throw ApiProblem.notFound("member")
-        MemberDto(member.memberId, member.name, points = 0)
+        MemberDto(member.memberId, member.name, points.balance(member.memberId))
     }
 
     fun join(caller: RegisterPrincipal, request: MemberRequestDto): MemberDto = try {

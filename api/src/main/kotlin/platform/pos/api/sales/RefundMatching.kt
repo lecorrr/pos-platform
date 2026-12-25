@@ -1,5 +1,6 @@
 package platform.pos.api.sales
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import platform.pos.api.contract.office.DiscrepancyKindDto.REFUND_TOO_LARGE
@@ -18,7 +19,11 @@ import java.util.UUID
  * tomorrow at another one, so either can arrive first. The outcome is the same.
  */
 @Component
-class RefundMatching(private val db: JdbcClient, private val discrepancies: Discrepancies) {
+class RefundMatching(
+    private val db: JdbcClient,
+    private val discrepancies: Discrepancies,
+    private val events: ApplicationEventPublisher,
+) {
     private data class SoldLine(val lineNo: Int, val quantity: Int, val netCents: Long, val taxCents: Long)
 
     private data class RefundedLine(
@@ -93,6 +98,7 @@ class RefundMatching(private val db: JdbcClient, private val discrepancies: Disc
             )
             discrepancies.report(merchantId, finding)
         }
+        events.publishEvent(RefundMatched(merchantId, refundId, saleId))
     }
 
     private fun exceeds(sold: SoldLine, refunds: List<RefundedLine>): Boolean {

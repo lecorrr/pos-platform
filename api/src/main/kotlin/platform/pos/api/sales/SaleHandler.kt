@@ -38,6 +38,7 @@ class SaleHandler(
         tables.insert(entry, sale, priceBook)
         comparePrice(entry, sale, priceBook)
         events.publishEvent(MoneyMoved(entry.till, sale.shiftId, sale.tenders.mapNotNull { it.card?.processorRef }))
+        events.publishEvent(SaleRecorded(entry.till, sale))
         matching.saleArrived(entry.till.merchantId, sale.saleId)
     }
 
