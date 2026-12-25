@@ -174,7 +174,12 @@ class Journal(
             lock.lockShared(till.merchantId)
         }
         insert(entries)
-        entries.forEach { entry -> apply(entry)?.let { problem -> quarantine(entry, problem) } }
+        for (entry in entries) {
+            when (val outcome = apply(entry)) {
+                Outcome.Applied -> Unit
+                is Outcome.Refused -> quarantine(entry, outcome.reason)
+            }
+        }
         db.sql(
             "UPDATE registers SET last_seq = :seq, last_seen_at = now() WHERE register_id = :register",
             "seq" to entries.last().seq,
@@ -206,22 +211,30 @@ class Journal(
         )
     }
 
-    /** What is wrong with the entry, or null if it was applied. A failed entry leaves nothing behind. */
-    private fun apply(entry: JournalEntry): String? {
-        val handler = handlers[entry.kind] ?: return "This version of the server does not know this kind"
+    private sealed interface Outcome {
+        data object Applied : Outcome
+
+        /** The entry left nothing behind. The reason is for the person who will look at it. */
+        data class Refused(val reason: String) : Outcome
+    }
+
+    private fun apply(entry: JournalEntry): Outcome {
+        val handler =
+            handlers[entry.kind] ?: return Outcome.Refused("This version of the server does not know this kind")
         return try {
             transactions.withSavepoint { handler.apply(entry) }
-            null
+            Outcome.Applied
         } catch (unusable: UnusableEntry) {
-            unusable.message
+            Outcome.Refused(unusable.message)
         } catch (contradiction: DataIntegrityViolationException) {
-            log.warn("Entry {} contradicts what is stored", entry.subject, contradiction)
-            "It contradicts what is stored: ${contradiction.mostSpecificCause.message?.lines()?.first()}"
+            log.warn("Entry {} contradicts what is stored", entry.id, contradiction)
+            val cause = contradiction.mostSpecificCause.message?.lines()?.first()
+            Outcome.Refused("It contradicts what is stored: $cause")
         } catch (failure: RuntimeException) {
             if (isTransientDatabaseFailure(failure)) throw failure
             // A mistake of ours. The till must not hang on it for ever, so the entry waits for a corrected version.
-            log.error("Entry {} failed", entry.subject, failure)
-            "The server failed on it: ${failure.javaClass.simpleName}"
+            log.error("Entry {} failed", entry.id, failure)
+            Outcome.Refused("The server failed on it: ${failure.javaClass.simpleName}")
         }
     }
 
@@ -229,7 +242,7 @@ class Journal(
         setQuarantineReason(entry, problem)
         val finding = Finding(
             QUARANTINED_ENTRY,
-            subject = entry.subject,
+            subject = entry.id.toString(),
             detail = "${entry.kind} number ${entry.seq}: $problem",
             storeId = entry.till.storeId,
             registerId = entry.till.registerId,
@@ -264,17 +277,18 @@ class Journal(
             throw ApiProblem.conflict("not-in-quarantine", "This is not about an entry in quarantine")
         }
         val subject = discrepancies.subjectOf(discrepancyId)
-        val (registerId, seq) = subject.split('/')
-        val till = lockTill(RegisterPrincipal(caller.merchantId, UUID.fromString(registerId)))
+        val id = EntryId.parse(subject)
+        val till = lockTill(RegisterPrincipal(caller.merchantId, id.registerId))
         lock.lockExclusive(caller.merchantId)
 
-        val entry = load(till, seq.toLong())
-        val problem = apply(entry)
-        if (problem == null) {
-            setQuarantineReason(entry, null)
-            discrepancies.resolve(QUARANTINED_ENTRY, listOf(subject), "It worked when it was tried again")
-        } else {
-            quarantine(entry, problem)
+        val entry = load(till, id.seq)
+        when (val outcome = apply(entry)) {
+            Outcome.Applied -> {
+                setQuarantineReason(entry, null)
+                discrepancies.resolve(QUARANTINED_ENTRY, listOf(subject), "It worked when it was tried again")
+            }
+
+            is Outcome.Refused -> quarantine(entry, outcome.reason)
         }
         audit.add(caller.merchantId, caller.userId, "entry-retried", subject)
         discrepancies.find(discrepancyId)

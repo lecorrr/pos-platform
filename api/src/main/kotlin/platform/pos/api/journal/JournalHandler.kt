@@ -24,8 +24,19 @@ class JournalEntry(
     /** The day in the time zone of the store. A sale at 11 pm in New York is not a sale of the next day. */
     val businessDate: LocalDate get() = occurredAt.atZoneSameInstant(ZoneId.of(till.timeZone)).toLocalDate()
 
-    /** How a discrepancy names this entry. */
-    val subject: String get() = "${till.registerId}/$seq"
+    val id: EntryId get() = EntryId(till.registerId, seq)
+}
+
+/** How a discrepancy names an entry. */
+data class EntryId(val registerId: UUID, val seq: Long) {
+    override fun toString() = "$registerId/$seq"
+
+    companion object {
+        fun parse(text: String): EntryId {
+            val (registerId, seq) = text.split('/')
+            return EntryId(UUID.fromString(registerId), seq.toLong())
+        }
+    }
 }
 
 /** Knows what to do with one kind of entry. The journal finds all handlers by itself. */
@@ -40,4 +51,4 @@ interface JournalHandler {
 }
 
 /** The entry cannot be used, now or later. The message is for the person who will look at it. */
-class UnusableEntry(message: String) : RuntimeException(message)
+class UnusableEntry(override val message: String) : RuntimeException(message)
