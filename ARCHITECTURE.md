@@ -103,6 +103,7 @@ message twice makes the same page twice.
 | S3, `settlements` | The processors' files as uploaded | The proof of what was imported |
 | S3, `releases` | Functions, pages of the back office, files for monitoring | Built once, deployed from there |
 | Secrets Manager | Two passwords of the database | Written by Terraform without being in its state |
+| CloudWatch Logs | One line per request, and a copy of the audit log (90 days) | Outlives the database, which matters after a restore |
 
 ## When something fails
 
@@ -176,3 +177,4 @@ pipeline, so whoever may push to `main` may change staging, but not production w
 - A new kind of promotion: `Promotion.java` and `Pricing.java`, with a property test. `make check-code`
   runs PIT, and every mutant in that package has to die.
 - A new kind of discrepancy: the contract, a migration that allows it, and the package that finds it.
+- A new environment: an AWS account and two files in `environments/`.
