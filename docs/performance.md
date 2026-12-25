@@ -179,6 +179,22 @@ still in any of them. The likely reason for the difference is that a sale takes 
 a virtual thread has to be woken up by another thread and find a carrier again. Virtual threads are for thousands of
 requests that wait at the same time. Here 15 connections to the database are the limit.
 
+### Receipts went out one at a time
+
+The first `make stress` found this one. 84 tills that sold as fast as they could brought 125 to 149 entries a
+second, and 4 to 12 receipts a second went out. The outbox sent one message, deleted it, and took the next. After a few
+minutes 3,624 were waiting, the oldest for 92 seconds, and it got older by a second every second.
+
+The first answer was to take 50 at a time and to send them in requests of ten, which is as many as SQS accepts. On a
+machine with little memory to spare, the oldest one still waited for 204 seconds. A thread dump every other second
+showed why: most of the time the outbox waited for a connection, first to take the messages and then to delete them,
+and under load each of these waits takes a second.
+
+Now it takes 200 at a time, and deletes them in the transaction in which it takes the next ones. Under the same load the
+oldest one waits for 43 seconds at worst. That is in the first minute, and then the outbox catches up while the tills go
+on. If there is no connection for the deleting, it remembers what it has sent. Before, these messages went out twice,
+which made more work for a database that had too much already.
+
 ## What did not help
 
 - **Java's simpler compiler alone** (`-XX:TieredStopAtLevel=1`). It is done after half a minute, but the first

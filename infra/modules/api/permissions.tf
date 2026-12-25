@@ -35,15 +35,15 @@ data "aws_iam_policy_document" "this" {
     resources = [var.secret.arn]
   }
 
+  # The stars, here and below, are for the emulator, which asks for the batch of a call by its own name.
   statement {
     sid       = "SendReceipts"
-    actions   = ["sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:SendMessage"]
+    actions   = ["sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:SendMessage*"]
     resources = [var.receipts_queue_arn]
   }
 
   statement {
     sid = "HearAboutSettlements"
-    # The stars are for the emulator, which asks for the batch of a call by its own name.
     actions = [
       "sqs:ChangeMessageVisibility*",
       "sqs:DeleteMessage*",
