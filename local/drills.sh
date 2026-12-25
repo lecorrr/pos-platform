@@ -10,30 +10,27 @@ cd "$(dirname "$0")/.."
 drills=("$@")
 [ $# -gt 0 ] || drills=(instance database receipts release restore passwords)
 
-address=http://pos.localhost:4566
 logs=.local/drills
+mkdir -p "$logs"
+# shellcheck source=local/platform.sh
+. local/platform.sh
 email="drills-$(date +%s)@example.com" password=correct-horse-battery-staple
 results=()
 failures=0
-mkdir -p "$logs"
-
-say() { echo "$(date +%T)  $*"; }
 
 # A drill that stops halfway must not leave the platform broken.
-drill='' observer=''
+underway='' observer=''
 trap 'echo "Stopped at line $LINENO: $BASH_COMMAND. See $logs/tools.log" >&2' ERR
 finish() {
+  # Whoever presses Ctrl-C a second time or closes the window still wants the platform to work.
+  trap '' INT TERM HUP PIPE
+  [ -z "$underway" ] || say "Stopping. What the drill has broken is put right first"
   [ -z "$observer" ] || kill "$observer" 2> /dev/null || true
-  [ "$(type -t "repair_$drill")" != function ] || "repair_$drill"
+  end_run
+  [ "$(type -t "repair_$underway")" != function ] || "repair_$underway"
 }
 trap finish EXIT
-
-as_administrator() { ci/run.sh local --env AWS_PROFILE=local-administrator tools "$@" 2>> "$logs/tools.log"; }
-version() { curl --silent "$address/api/health" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
-
-database=$(docker ps --quiet --filter network=pos --filter label=ministack=rds)
-[ -n "$database" ] && [ -n "$(version)" ] || { echo "The platform is not running, see make up" >&2; exit 1; }
-psql() { docker exec "$database" psql --username pos_owner --quiet --tuples-only --no-align "$@"; }
+trap 'exit 130' INT
 
 # Two new stores of the chain sell for so many seconds, in the background.
 #   sell <drill> <seconds> [options of the simulator]
@@ -50,16 +47,6 @@ sell() {
     sleep 0.5
   done
   say "Four tills are selling"
-}
-
-# Asks from outside, four times a second, until it is stopped. No answer is an answer too.
-look_on() {
-  local status
-  while true; do
-    status=$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' "$address/api/health" || true)
-    echo "$EPOCHREALTIME $status"
-    sleep 0.25
-  done
 }
 
 # An instance dies. On AWS the load balancer would send nothing more to it after 30 seconds. The emulator has no health
@@ -91,38 +78,28 @@ repair_database() {
 
 # The function that makes the receipts fails every time. The steps to mend it are those of the runbook.
 drill_receipts() {
-  local before waiting=-1 now
-  before=$(pages)
+  local before given_up
+  before=$(receipts_there | wc -l)
   # Ten seconds between two attempts instead of three minutes, so that nobody has to watch for a quarter of an hour.
-  as_administrator aws sqs set-queue-attributes --queue-url "$(queue)" --attributes VisibilityTimeout=10
+  as_administrator aws sqs set-queue-attributes --queue-url "$(queue receipts)" --attributes VisibilityTimeout=10
   as_administrator aws iam put-role-policy --role-name pos-local-receipts --policy-name drill --policy-document \
     '{"Version": "2012-10-17", "Statement": {"Effect": "Deny", "Action": "s3:PutObject", "Resource": "*"}}'
   say "The function may not write its pages any more"
   sell receipts 25
   wait "$shops" || true
-  # Until no more of them are given up.
-  now=$(messages_given_up)
-  while [ "$now" = 0 ] || [ "$now" != "$waiting" ]; do
-    waiting=$now
-    sleep 15
-    now=$(messages_given_up)
-  done
-  say "$waiting messages were given up after five attempts, and $(($(pages) - before)) pages are there"
+  await is_quiet
+  given_up=$(messages receipts-failed)
+  say "$given_up messages were given up after five attempts, and $(($(receipts_there | wc -l) - before)) pages are there"
 
   repair_receipts
-  as_administrator aws sqs start-message-move-task --source-arn \
-    "$(as_administrator aws sqs get-queue-attributes --queue-url "$(queue -failed)" --attribute-names QueueArn \
-      --query Attributes.QueueArn --output text)" > /dev/null
   say "The cause is mended, and the messages go back into the queue"
-  until [ $(($(pages) - before)) -ge "$waiting" ]; do sleep 2; done
-  say "All $waiting pages are there"
+  await every_receipt_is_there
+  say "All $(($(receipts_there | wc -l) - before)) pages are there"
 }
 
-queue() { as_administrator aws sqs get-queue-url --queue-name "pos-local-receipts${1:-}" --query QueueUrl --output text; }
-pages() { as_administrator aws s3 ls --recursive s3://pos-local-000000000000-receipts/receipts/ | wc -l; }
-messages_given_up() {
-  as_administrator aws sqs get-queue-attributes --queue-url "$(queue -failed)" \
-    --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text
+every_receipt_is_there() {
+  local wanted
+  wanted=$(receipts_wanted) && [ -n "$wanted" ] && [ -z "$(comm -23 <(echo "$wanted") <(receipts_there))" ]
 }
 
 repair_receipts() {
@@ -131,7 +108,10 @@ repair_receipts() {
   if [[ $policies == *drill* ]]; then
     as_administrator aws iam delete-role-policy --role-name pos-local-receipts --policy-name drill
   fi
-  as_administrator aws sqs set-queue-attributes --queue-url "$(queue)" --attributes VisibilityTimeout=180
+  as_administrator aws sqs set-queue-attributes --queue-url "$(queue receipts)" --attributes VisibilityTimeout=180
+  as_administrator aws sqs start-message-move-task --source-arn \
+    "$(as_administrator aws sqs get-queue-attributes --queue-url "$(queue receipts-failed)" --attribute-names QueueArn \
+      --query Attributes.QueueArn --output text)" > /dev/null
 }
 
 # A new release, and back to the one before.
@@ -149,7 +129,19 @@ drill_release() {
   say "$(version) is running"
 }
 
+repair_release() { say "If that was in the middle of a deploy, \"make deploy\" puts it right"; }
+repair_passwords() { repair_release; }
+
+# Nobody can be connected to a database while it gets another name.
+#   rename_database <from> <to> <whether anybody can afterwards: true or false>
+rename_database() {
+  psql --dbname postgres --command "ALTER DATABASE $1 WITH ALLOW_CONNECTIONS false" \
+    --command "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '$1'" \
+    --command "ALTER DATABASE $1 RENAME TO $2" --command "ALTER DATABASE $2 WITH ALLOW_CONNECTIONS $3" > /dev/null
+}
+
 # The database is lost, and what is left is a backup from before. On AWS it would be a restore of RDS, see the runbook.
+lost=''
 drill_restore() {
   local entries="SELECT count(*) FROM journal_entries"
   sell restore 90 --calm
@@ -159,13 +151,23 @@ drill_restore() {
   sleep 15
   say "The database is lost with $(psql --dbname pos --command "$entries") entries"
   # Out of the way instead of deleted: a drill deletes nothing.
-  psql --dbname postgres --command "ALTER DATABASE pos WITH ALLOW_CONNECTIONS false" \
-    --command "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = 'pos'" \
-    --command "ALTER DATABASE pos RENAME TO lost_$(date +%s)" --command "CREATE DATABASE pos" > /dev/null
+  lost=lost_$(date +%s)
+  rename_database pos "$lost" false
+  psql --dbname postgres --command "CREATE DATABASE pos"
   docker exec "$database" pg_restore --username pos_owner --dbname pos /tmp/backup
   say "The backup is restored with $(psql --dbname pos --command "$entries") entries"
   ci/operator.sh local '{"action": "after-restore"}' >> "$logs/restore-operator.log" 2>&1
   say "The operator has made it fit for use. The tills hand over again what it has forgotten"
+}
+
+# Half a backup is worse than the database from before.
+repair_restore() {
+  local there
+  there=$(psql --dbname postgres --command "SELECT datname FROM pg_database WHERE datname IN ('pos', '$lost')")
+  [[ $there == *lost* ]] || return 0
+  [[ $there != *pos* ]] || rename_database pos "half_${lost#lost_}" false
+  rename_database "$lost" pos true
+  say "The database from before is back"
 }
 
 # Both passwords of the database change while everything is running.
@@ -204,7 +206,9 @@ for drill in "${drills[@]}"; do
   echo "== $drill"
   look_on > "$logs/$drill.outside" &
   observer=$!
+  underway=$drill
   "drill_$drill"
+  underway=''
   if [ "$drill" != receipts ] && ! kill -0 "$shops" 2> /dev/null; then
     say "FAILED: the shops had closed before it was over, so this proves nothing"
     failures=$((failures + 1))

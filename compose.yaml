@@ -80,6 +80,9 @@ services:
     profiles: [tools]
     # Whoever is stopped hears of it. Terraform then finishes what it has begun, and unlocks its state.
     init: true
+    # By this local/drills.sh finds what it has started, see local/platform.sh.
+    labels: &labels
+      platform.pos.run: ${POS_RUN:-}
     # Which passwords the database has: a drill raises the number, as you would in the tfvars of other environments.
     env_file:
       - path: .local/passwords.env
@@ -106,6 +109,7 @@ services:
   simulator:
     image: eclipse-temurin:21-jre-alpine
     profiles: [simulator]
+    labels: *labels
     entrypoint: [/opt/pos-simulator/bin/pos-simulator]
     volumes:
       - ./simulator/build/install/pos-simulator:/opt/pos-simulator:ro
@@ -116,6 +120,7 @@ services:
   browser:
     image: mcr.microsoft.com/playwright:v1.66.0-noble
     profiles: [browser]
+    labels: *labels
     # A browser looks for every name that ends in .localhost on its own machine. This way that is the emulator.
     network_mode: service:aws
     working_dir: /work/backoffice
