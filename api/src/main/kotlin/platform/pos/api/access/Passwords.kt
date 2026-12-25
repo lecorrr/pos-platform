@@ -6,12 +6,12 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import platform.pos.api.platform.ApiProblem
 import platform.pos.api.platform.AuditLog
+import platform.pos.api.platform.Bulkhead
 import platform.pos.api.platform.MerchantTransactions
 import platform.pos.api.platform.oneOrNull
 import platform.pos.api.platform.sql
+import java.time.Duration
 import java.util.UUID
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 
 /** Passwords: checking one, and setting a new one. */
 @Component
@@ -28,7 +28,13 @@ class Passwords(
     private val dummyHash = checkNotNull(encoder.encode("nobody has this password"))
 
     /** Each check takes 64 MiB. Without a limit, a burst of attempts would take the memory of the whole service. */
-    private val checks = Semaphore(MAX_CONCURRENT_CHECKS)
+    private val checks = Bulkhead(maxConcurrent = 4, maxWait = Duration.ofSeconds(5)) {
+        ApiProblem(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "too-many-attempts",
+            "Too many people are signing in, please try again",
+        )
+    }
 
     fun authenticate(address: String, password: String, network: String): Account {
         val email = address.trim().lowercase()
@@ -37,7 +43,7 @@ class Passwords(
         val account =
             db.sql("SELECT merchant_id, user_id, password_hash FROM passwords WHERE email = :email", "email" to email)
                 .oneOrNull<Account>()
-        val matches = withOneCheck { encoder.matches(password, account?.passwordHash ?: dummyHash) }
+        val matches = checks.execute { encoder.matches(password, account?.passwordHash ?: dummyHash) }
         if (account == null || !matches) {
             rateLimiter.recordFailure(email, network)
             throw ApiProblem(HttpStatus.UNAUTHORIZED, "wrong-credentials", "The address or the password is wrong")
@@ -61,28 +67,8 @@ class Passwords(
             "email" to email,
             "merchant" to merchantId,
             "user" to userId,
-            "hash" to withOneCheck { encoder.encode(password) },
+            "hash" to checks.execute { encoder.encode(password) },
         ).update()
-    }
-
-    private fun <T> withOneCheck(work: () -> T): T {
-        if (!checks.tryAcquire(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) {
-            throw ApiProblem(
-                HttpStatus.TOO_MANY_REQUESTS,
-                "too-many-attempts",
-                "Too many people are signing in, please try again",
-            )
-        }
-        try {
-            return work()
-        } finally {
-            checks.release()
-        }
-    }
-
-    private companion object {
-        const val MAX_CONCURRENT_CHECKS = 4
-        const val MAX_WAIT_SECONDS = 5L
     }
 }
 
