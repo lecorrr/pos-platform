@@ -28,7 +28,16 @@ ci/publish.sh local "$release"
 ci/deploy.sh local "$release" > .local/deploy.log 2>&1 || { tail -n 40 .local/deploy.log >&2; exit 1; }
 
 echo "== The monitoring"
-docker compose --progress quiet up --detach --wait prometheus alertmanager grafana
+monitoring=(prometheus alertmanager grafana)
+docker compose --progress quiet up --detach --wait "${monitoring[@]}" || {
+  for service in "${monitoring[@]}"; do
+    [ "$(docker compose ps --all --format '{{.Health}}' "$service")" = healthy ] \
+      || docker compose logs --tail 20 "$service"
+  done
+  echo "The platform is up and can be used, only its monitoring is not ready. To try that once more:"
+  echo "  docker compose up --detach --wait --force-recreate ${monitoring[*]}"
+  exit 1
+} >&2
 
 cat << 'EOF'
 
