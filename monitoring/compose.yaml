@@ -63,6 +63,11 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Grafana comes with a program for each of 15 kinds of data, and starts them all. Nobody here asks these 14, and
+      # without them it reads a quarter as much from the disk when it starts and never reaches its limit of memory.
+      GF_PLUGINS_DISABLE_PLUGINS: >-
+        cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,
+        grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,tempo,zipkin
       # Go cleans up more eagerly near this, and does not run into the limit below.
       GOMEMLIMIT: 400MiB
     volumes:
