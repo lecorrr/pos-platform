@@ -46,6 +46,7 @@ load: ## Measure how many tills one instance of the API can take
 	local/load.sh $(RELEASE)
 
 check: check-code check-page check-configuration ## Everything the pipeline checks, faster with "make -j3 check"
+	@echo "Everything is in order"
 
 check-code: ## The code: format, warnings, tests against a real PostgreSQL, coverage, mutations
 	ci/check.sh code

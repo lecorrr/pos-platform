@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 
 # Format, warnings as errors, tests against a real PostgreSQL, coverage, and whether the tests notice a changed line.
 check_code() {
-  ./gradlew --quiet check pitest
+  # Without the bar that shows its progress, which paints over what the other parts say in "make -j3 check".
+  ./gradlew --quiet --console=plain check pitest
 }
 
 # The contract, format, types and tests of the back office.

@@ -26,7 +26,15 @@ import java.time.ZoneOffset
  * it runs alone.
  */
 @ResourceLock("clock", mode = ResourceAccessMode.READ)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    // They say goodbye after the last test, in the middle of what the build has to say.
+    properties = [
+        "logging.level.com.zaxxer.hikari=warn",
+        "logging.level.io.awspring.cloud.sqs.listener=warn",
+        "logging.level.org.springframework.boot.tomcat=warn",
+    ],
+)
 @Import(ApiTest.TestBeans::class)
 abstract class ApiTest {
     @LocalServerPort

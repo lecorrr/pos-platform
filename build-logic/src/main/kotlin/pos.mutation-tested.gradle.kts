@@ -13,5 +13,7 @@ pitest {
     threads = 4
     outputFormats = setOf("XML", "HTML")
     timestampedReports = false
+    // The table of what was tried is in the report. Here only what went wrong.
+    verbosity = "SILENT"
     mutationThreshold = 100
 }
