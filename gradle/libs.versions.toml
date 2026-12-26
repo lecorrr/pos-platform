@@ -3,7 +3,7 @@
 [versions]
 java = "21"
 kotlin = "2.3.21"
-springBoot = "4.1.4"
+springBoot = "4.2.1"
 springCloudAws = "4.2.2"
 openapiGenerator = "7.28.0"
 errorprone = "2.54.0"
@@ -81,7 +81,7 @@ plugin-kotlin-spring = { module = "org.jetbrains.kotlin:kotlin-allopen", version
 plugin-kotlin-serialization = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
 plugin-spring-boot = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "springBoot" }
 plugin-openapi-generator = { module = "org.openapitools:openapi-generator-gradle-plugin", version.ref = "openapiGenerator" }
-plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.9.0" }
+plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.12.0" }
 plugin-errorprone = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version = "5.2.0" }
 plugin-nullaway = { module = "net.ltgt.gradle:gradle-nullaway-plugin", version = "3.3.0" }
 plugin-pitest = { module = "info.solidsoft.gradle.pitest:gradle-pitest-plugin", version = "1.19.0" }
