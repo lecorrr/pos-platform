@@ -23,10 +23,9 @@ blkid /dev/sdf || mkfs.xfs /dev/sdf
 mkdir -p /data
 echo '/dev/sdf /data xfs defaults,nofail 0 2' >> /etc/fstab
 mount /data
-# The users of the images of Prometheus and Alertmanager, and of Grafana.
-mkdir -p /data/prometheus /data/alertmanager /data/grafana
+# The user of both images. Grafana has nothing to keep.
+mkdir -p /data/prometheus /data/alertmanager
 chown 65534:65534 /data/prometheus /data/alertmanager
-chown 472:0 /data/grafana
 
 aws s3 cp --recursive --only-show-errors "${source}" /opt/monitoring
 cat > /opt/monitoring/.env <<'ENVIRONMENT'

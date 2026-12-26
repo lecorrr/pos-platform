@@ -68,7 +68,9 @@ services:
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/etc/grafana/dashboards:ro
-      - grafana:/var/lib/grafana
+    # Its database has nothing to keep: the dashboards are in the repository, and nobody signs in. To make one, Grafana
+    # waits 4,000 times until the disk has written something. That took minutes on a slow or busy one.
+    tmpfs: [/var/lib/grafana]
     ports: ["127.0.0.1:3000:3000"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -82,4 +84,3 @@ services:
 volumes:
   prometheus:
   alertmanager:
-  grafana:
