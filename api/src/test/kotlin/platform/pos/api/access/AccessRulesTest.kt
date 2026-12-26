@@ -185,7 +185,13 @@ class AccessRulesTest : ApiTest() {
     fun `what fails before it reaches a route is not taken for a missing sign-in`() {
         // Spring's firewall refuses the semicolon. Whatever breaks in a filter takes the same way out.
         for (path in listOf("/api/register/v1/state;a=b", "/api/office/v1/session;a=b")) {
-            assertThat(http.send("GET", path).status).describedAs(path).isEqualTo(400)
+            // A program and a browser, for which Spring would rather have a page.
+            for (accepted in listOf("application/json", "text/html")) {
+                val answer = http.send("GET", path, mapOf("Accept" to accepted))
+
+                assertThat(answer.status).describedAs(path).isEqualTo(400)
+                assertThat(answer.code).describedAs(path).isEqualTo("bad-request")
+            }
         }
     }
 

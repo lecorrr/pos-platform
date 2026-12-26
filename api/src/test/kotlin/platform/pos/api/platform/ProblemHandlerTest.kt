@@ -1,8 +1,10 @@
 package platform.pos.api.platform
 
+import jakarta.servlet.RequestDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.test.web.servlet.assertj.MockMvcTester
@@ -50,5 +52,15 @@ class ProblemHandlerTest {
 
         assertThat(answer).hasStatus(405)
         assertThat(answer).bodyJson().extractingPath("$.code").isEqualTo("method-not-allowed")
+    }
+
+    @ParameterizedTest
+    @CsvSource("400, bad-request", "500, internal")
+    fun `what failed before it reached a route has one as well`(status: Int, code: String) {
+        val http = MockMvcTester.of(EarlyFailures())
+        val answer = http.get().uri("/error").requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status).exchange()
+
+        assertThat(answer).hasStatus(status)
+        assertThat(answer).bodyJson().extractingPath("$.code").isEqualTo(code)
     }
 }

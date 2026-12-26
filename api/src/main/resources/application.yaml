@@ -73,9 +73,6 @@ server:
         http-only: true
         same-site: strict
         secure: ${POS_SECURE_COOKIES:true}
-  error:
-    whitelabel:
-      enabled: false
 
 management:
   server:

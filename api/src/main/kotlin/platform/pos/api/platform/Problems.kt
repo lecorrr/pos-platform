@@ -53,6 +53,15 @@ fun problemOf(
     properties.forEach(::setProperty)
 }
 
+/** For what Spring itself refuses. The code is the name of the status, such as method-not-allowed. */
+fun problemOf(status: HttpStatusCode, detail: String): ProblemDetail = problemOf(status, codeOf(status), detail)
+
+private fun codeOf(status: HttpStatusCode): String =
+    HttpStatus.resolve(status.value())?.name?.lowercase()?.replace('_', '-') ?: "error"
+
+fun internalProblem(): ProblemDetail =
+    problemOf(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "Something went wrong here. It was logged")
+
 /** The database is away, or two transactions got in each other's way. Trying again is the right answer to both. */
 fun isTransientDatabaseFailure(failure: Exception): Boolean =
     failure is TransientDataAccessException || failure is RecoverableDataAccessException ||
@@ -92,9 +101,7 @@ class ProblemHandler : ResponseEntityExceptionHandler() {
             return ResponseEntity.badRequest().body(handle(problem))
         }
         log.error("Request failed", failure)
-        val problem =
-            problemOf(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "Something went wrong here. It was logged")
-        return ResponseEntity.internalServerError().body(problem)
+        return ResponseEntity.internalServerError().body(internalProblem())
     }
 
     override fun handleMethodArgumentNotValid(
@@ -123,14 +130,7 @@ class ProblemHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any> {
         if (body is ProblemDetail && body.properties?.containsKey("code") != true) {
-            body.setProperty(
-                "code",
-                HttpStatus
-                    .resolve(statusCode.value())
-                    ?.name
-                    ?.lowercase()
-                    ?.replace('_', '-') ?: "error",
-            )
+            body.setProperty("code", codeOf(statusCode))
         }
         return super.createResponseEntity(body, headers, statusCode, request)
     }
