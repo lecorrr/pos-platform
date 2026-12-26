@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.2
+
+- **`make up` starts the monitoring a second time if it did not get ready.** A slow disk was one reason for `container
+  pos-grafana-1 is unhealthy`, and 0.2.1 took it away. It was not the only one: now and then Grafana gives up at its
+  first start, when many of its parts write to a new database at once, or it stays alive and never answers. The next
+  start is as good as any.
+- Spring Boot 4.2.1 and the Kotlin that goes with it, 2.4.21. The other libraries and packages are those of this week.
+- A request that is refused before it reaches a route, for a semicolon in its address for instance, gets the same kind
+  of answer as every other one. The code was missing there, and a browser saw an error page of Spring. The setting
+  against that page had done nothing since Spring Boot 4.0 gave it another name, so a test now compares every setting
+  with the names that Spring knows.
+
+There is no migration. `make deploy` brings this release to a platform that is running, and whoever is signed in stays
+so.
+
 ## 0.2.1
 
 A `make up` that stopped at the monitoring, and the first hour on GitHub.
