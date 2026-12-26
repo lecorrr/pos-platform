@@ -9,6 +9,10 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       libraries: { update-types: [minor, patch] }
+    ignore:
+      # Spring Boot says which Kotlin it goes with.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: npm
     directory: /backoffice
@@ -17,8 +21,13 @@ updates:
     groups:
       packages: { update-types: [minor, patch] }
     ignore:
-      # Its browsers are in an image of the same version, so the two move together and by hand.
+      # Its browsers are in an image of the same version, so they move together and by hand.
       - dependency-name: "@playwright/test"
+      - dependency-name: playwright-core
+      # The types of the Node that this runs on.
+      - { dependency-name: "@types/node", update-types: [version-update:semver-major] }
+      # openapi-typescript calls the compiler, in a way that 7 no longer knows.
+      - { dependency-name: typescript, update-types: [version-update:semver-major] }
 
   - package-ecosystem: terraform
     directories: [/infra/account, /infra/jenkins, /infra/platform]
