@@ -243,6 +243,10 @@ are gone too. Those of CloudWatch still work.
 2. If the new one does not come up either: `/var/log/cloud-init-output.log` on it, and
    `docker compose ps` in `/opt/monitoring`.
 
+If only Grafana does not answer, start it again with `docker compose restart grafana` in `/opt/monitoring`
+on the instance. It can lock itself out of its own database when it starts, and there is nothing in it to
+lose.
+
 ## Going back to the release of before
 
 Start the job "Deploy a release" in Jenkins with the release of before, or do the same by hand:

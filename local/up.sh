@@ -29,12 +29,24 @@ ci/deploy.sh local "$release" > .local/deploy.log 2>&1 || { tail -n 40 .local/de
 
 echo "== The monitoring"
 monitoring=(prometheus alertmanager grafana)
-docker compose --progress quiet up --detach --wait "${monitoring[@]}" || {
+start_monitoring() {
+  docker compose --progress quiet up --detach --wait --force-recreate "${monitoring[@]}" && return
   for service in "${monitoring[@]}"; do
-    [ "$(docker compose ps --all --format '{{.Health}}' "$service")" = healthy ] \
-      || docker compose logs --tail 20 "$service"
-  done
-  echo "The platform is up and can be used, only its monitoring is not ready. To try that once more:"
+    case $(docker compose ps --all --format '{{.State}} {{.Health}}' "$service") in
+      "running healthy" | "running starting") ;;
+      *) docker compose logs --tail 20 "$service" ;;
+    esac
+  done >&2
+  return 1
+}
+# Grafana does not always survive its first start. Many of its parts write to the new database at once, and when that is
+# locked for too long it gives up, or never answers: https://github.com/grafana/grafana/issues/126013. The next start is
+# as good as any.
+start_monitoring || {
+  echo "The monitoring did not get ready. Once more." >&2
+  start_monitoring
+} || {
+  echo "The platform is up and can be used, only its monitoring is not ready. To try that again:"
   echo "  docker compose up --detach --wait --force-recreate ${monitoring[*]}"
   exit 1
 } >&2
