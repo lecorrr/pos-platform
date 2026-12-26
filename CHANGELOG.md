@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.1
+
+A `make up` that stopped at the monitoring, and the first hour on GitHub.
+
+- **Grafana no longer depends on how fast the disk is.** `make up` could end with `container pos-grafana-1 is
+  unhealthy`. At its first start Grafana makes a database, and waited almost 4,000 times until the disk had written
+  something. On a slow or busy one that took longer than the three minutes it is given. There is nothing in it to keep,
+  so it is in memory now, and ready after three seconds.
+- Grafana starts one program to ask for numbers instead of 15. It reads a quarter as much from the disk, and never
+  reaches its limit of memory.
+- If the monitoring does not get ready, `make up` shows what it said last, that the platform can be used all the same,
+  and how to try again.
+- `make check` ends with "Everything is in order", and most of the noise before that is gone.
+- Dependabot leaves out what cannot be raised alone: Kotlin, which goes with Spring Boot, the browser of the tests, the
+  types of Node, and TypeScript 7, which the generator of the page's types does not know yet.
+
+There is no migration, and no program has changed. On a platform of 0.2.0 that is running,
+`docker compose up --detach --wait grafana` is enough.
+
 ## 0.2.0
 
 Everything was read once more from the beginning, the way somebody reads who has to take it over. This is what turned
