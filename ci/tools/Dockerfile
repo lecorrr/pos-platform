@@ -24,7 +24,7 @@ FROM downloads-${TARGETARCH} AS downloads
 WORKDIR /downloads
 RUN unzip -q tflint.zip && unzip -q rules.zip
 
-FROM amazon/aws-cli:2.44.7
+FROM amazon/aws-cli:2.44.8
 COPY --from=downloads /downloads/jq /downloads/tflint /usr/local/bin/docker /usr/local/bin/
 # The version that infra/.tflint.hcl asks for.
 COPY --from=downloads /downloads/tflint-ruleset-aws \
